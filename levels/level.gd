@@ -19,6 +19,9 @@ const CHARS := "#%=^v<>-" + "LOX|12ab" + "iMWSB~HR" + "PCDEe*Yy" + "_()0"
 const SHAPED := "rtg"
 # Dernière rangée de cette source : les pentes (scripts/slopes.gd), raides puis douces
 const SLOPE_CHARS := "jkun" + "cdfh" + "lmos"
+# Source 2 de la palette (levels/mur_invisible.png) : le mur invisible, solide mais jamais dessiné
+# en jeu. Son icône ne se voit que dans l'éditeur.
+const INVISIBLE := "I"
 
 ## Nom affiché du niveau. Il sert aussi de clé à la sauvegarde : le changer remet ses records à zéro.
 @export var level_name := "":
@@ -133,6 +136,8 @@ func _layers() -> Array[TileMapLayer]:
 
 func _char_at(map: TileMapLayer, cell: Vector2i) -> String:
 	var a := map.get_cell_atlas_coords(cell)
+	if map.get_cell_source_id(cell) == 2:
+		return INVISIBLE
 	if map.get_cell_source_id(cell) == 1:
 		if a.y == SHAPED.length():
 			return SLOPE_CHARS[a.x] if a.x >= 0 and a.x < SLOPE_CHARS.length() else "."

@@ -2,7 +2,10 @@
 # par caractère de l'ancien format texte). L'ordre doit rester celui de CHARS dans levels/level.gd.
 # Les icônes des mécaniques devenues éléments réglables (levels/elements/) restent dessinées pour
 # ne pas décaler les autres, mais levels/tiles.tres n'en fait plus des tuiles.
+# Écrit aussi, à côté, mur_invisible.png : l'icône du mur invisible (source 2 de tiles.tres), qui
+# ne sert que dans l'éditeur.
 #   python3 tools/make_tiles.py levels/tiles.png
+import os
 import sys
 from PIL import Image, ImageDraw
 
@@ -177,3 +180,16 @@ for n, ch in enumerate(CHARS):
             d.rectangle([x + 1, y + 4, x + 14, y + 7], fill=(90, 90, 90, 255))
 
 img.save(sys.argv[1])
+
+
+# Mur invisible : voile bleu pâle hachuré au liseré pointillé, bien visible dans l'éditeur.
+# En jeu, rien n'est dessiné (scripts/main.gd).
+inv = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+d = ImageDraw.Draw(inv)
+d.rectangle([0, 0, T - 1, T - 1], fill=(120, 200, 255, 70))
+for i in range(-T, T, 5):
+    d.line([max(0, i), max(0, -i), min(15, i + 15), min(15, 15 - i)], fill=(150, 215, 255, 150))
+for i in range(0, T, 3):
+    for p in [(i, 0), (i, 15), (0, i), (15, i)]:
+        d.point(p, fill=(200, 240, 255, 255))
+inv.save(os.path.join(os.path.dirname(sys.argv[1]) or ".", "mur_invisible.png"))

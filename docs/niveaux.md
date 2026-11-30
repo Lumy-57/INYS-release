@@ -94,6 +94,20 @@ Seuls les coins saillants sont arrondis ; les collisions restent carrées.
 Pour retoucher leur dessin : `tools/make_murs.py` (l'icône dans l'éditeur, et la source
 « Murs » de `levels/tiles.tres`) et `_draw_shaped` dans `scripts/tiles_drawer.gd` (le jeu).
 
+### Le mur invisible
+
+La case bleu pâle hachurée, seule dans le troisième atlas de la palette (« Mur invisible »,
+`mur_invisible.png`) ; elle vaut `I`. Elle ne se voit que dans l'éditeur : en jeu, rien n'est
+dessiné, mais le fantôme s'y cogne comme contre un mur. Il peut s'y poser, y glisser et y faire
+un wall jump ; en Ascension, il rebondit dessus comme sur un mur.
+
+Rien ne la trahit : elle ne fait pas d'ombre, le regard des yeux passe au travers (elle ne
+cache donc pas le fantôme), et un mur visible collé à elle garde son liseré de ce côté.
+Pratique pour fermer le bord d'une salle sans mur visible, ou empêcher un raccourci. Peinte
+sur un autre calque par-dessus un mur visible, elle ne change rien.
+
+Pour retoucher son icône : la fin de `tools/make_tiles.py`.
+
 ### Les pentes
 
 La dernière rangée de `murs.png` : des pentes pleines, en gris avec un liseré le long du biais.

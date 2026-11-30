@@ -54,7 +54,9 @@ const UpdateCheck = preload("res://scripts/update_check.gd")
 const AMBIENT := Color(0.09, 0.09, 0.09)
 const RIM := 4.0  # liseré non occultant : les bords des murs captent la lumière
 # Cases pleines : mur, vitre, et murs taillés (r roche, t pierre taillée, g givre)
-const SOLID_CHARS := ["#", "=", "r", "t", "g"]
+const SOLID_CHARS := ["#", "=", "r", "t", "g", "I"]
+# Ceux qu'on voit : le mur invisible I arrête le fantôme mais n'est ni dessiné ni ombré
+const SEEN_SOLID_CHARS := ["#", "=", "r", "t", "g"]
 
 var level_index := 0
 var world: Node2D
@@ -359,11 +361,18 @@ func _load_level(index: int) -> void:
 		if y >= h:
 			return false
 		return _has_any(grid[y][x], SOLID_CHARS)
+	# Pour le dessin, un mur invisible compte comme du vide : les murs voisins gardent leur liseré
+	var seen_solid := func(x: int, y: int) -> bool:
+		if x < 0 or x >= w or y < 0 or y >= h:
+			return is_solid.call(x, y)
+		return _has_any(grid[y][x], SEEN_SOLID_CHARS)
+	var is_invisible := func(x: int, y: int) -> bool:
+		return is_solid.call(x, y) and not seen_solid.call(x, y)
 
 	# Pour le dessin, les fausses parois (et la sortie secrète qu'elles cachent) comptent comme
 	# des murs : aucun liseré ne les trahit
 	var looks_solid := func(x: int, y: int) -> bool:
-		return is_solid.call(x, y) or (x >= 0 and x < w and y >= 0 and y < h and _has_any(grid[y][x], ["%", "e"]))
+		return seen_solid.call(x, y) or (x >= 0 and x < w and y >= 0 and y < h and _has_any(grid[y][x], ["%", "e"]))
 	# Un voisin cache le bord d'un mur s'il est plein, ou si c'est une pente pleine de ce côté
 	# (side : le côté du voisin tourné vers le mur, t b l r)
 	var covers := func(x: int, y: int, side: String) -> bool:
@@ -394,16 +403,24 @@ func _load_level(index: int) -> void:
 	level_root.add_child(ice_body)
 	var is_ice := func(x: int, y: int) -> bool:
 		return x >= 0 and x < w and y >= 0 and y < h and "g" in grid[y][x]
+	# Les murs invisibles aussi ont leur corps, que les regards des yeux traversent (watchers.gd) :
+	# sinon le bord de leur regard trahirait le mur
+	var hidden_body := StaticBody2D.new()
+	hidden_body.add_to_group("mur_invisible")
+	level_root.add_child(hidden_body)
+	# 0 : mur, 1 : givre, 2 : mur invisible
+	var body_kind := func(x: int, y: int) -> int:
+		return 2 if is_invisible.call(x, y) else (1 if is_ice.call(x, y) else 0)
 
-	# Collision : rectangles fusionnés, le givre à part
+	# Collision : rectangles fusionnés, le givre et les murs invisibles à part
 	var used := {}
 	for y in h:
 		for x in w:
 			if not is_solid.call(x, y) or used.has(Vector2i(x, y)):
 				continue
-			var ice: bool = is_ice.call(x, y)
+			var kind: int = body_kind.call(x, y)
 			var same := func(cx: int, cy: int) -> bool:
-				return is_solid.call(cx, cy) and is_ice.call(cx, cy) == ice and not used.has(Vector2i(cx, cy))
+				return is_solid.call(cx, cy) and body_kind.call(cx, cy) == kind and not used.has(Vector2i(cx, cy))
 			var rw := 1
 			while x + rw < w and same.call(x + rw, y):
 				rw += 1
@@ -424,7 +441,7 @@ func _load_level(index: int) -> void:
 			rect.size = Vector2(rw, rh) * TILE
 			cs.shape = rect
 			cs.position = Vector2(x, y) * TILE + rect.size * 0.5
-			(ice_body if ice else body).add_child(cs)
+			[body, ice_body, hidden_body][kind].add_child(cs)
 
 	# Rendu, ombres et entités
 	var occluders := Node2D.new()
@@ -444,10 +461,10 @@ func _load_level(index: int) -> void:
 			for c in here:
 				match c:
 					"#", "r", "t", "g":
-						var up: bool = not is_solid.call(x, y - 1)
-						var down: bool = not is_solid.call(x, y + 1)
-						var left: bool = not is_solid.call(x - 1, y)
-						var right: bool = not is_solid.call(x + 1, y)
+						var up: bool = not seen_solid.call(x, y - 1)
+						var down: bool = not seen_solid.call(x, y + 1)
+						var left: bool = not seen_solid.call(x - 1, y)
+						var right: bool = not seen_solid.call(x + 1, y)
 						var rims := [cell, not covers.call(x, y - 1, "b"), not covers.call(x, y + 1, "t"),
 							not covers.call(x - 1, y, "r"), not covers.call(x + 1, y, "l")]
 						if c == "#":
