@@ -6,6 +6,7 @@
 # Le dessin est découpé en morceaux de CHUNK × CHUNK cases, un nœud chacun : Godot ne rend que
 # les morceaux à l'écran. D'un seul tenant, un grand niveau (l'Ascension) renvoyait à la carte
 # graphique tous ses murs à chaque image, même ceux très loin de la caméra.
+@tool
 extends Node2D
 
 const Slopes = preload("res://scripts/slopes.gd")

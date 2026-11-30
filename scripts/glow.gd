@@ -1,5 +1,6 @@
 # Petites textures partagées : le halo des lumières et le fondu des particules.
 # Appelées aussi depuis le C# (scripts/physique/Player.cs).
+@tool
 extends RefCounted
 
 
