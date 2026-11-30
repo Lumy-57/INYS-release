@@ -45,22 +45,17 @@ const INVISIBLE := "I"
 @export var epilogue := false
 ## Teinte de l'épilogue, de 0 (noir et blanc) à 1 (couleurs)
 @export_range(0.0, 1.0, 0.05) var colors := 0.0
-@export_group("Salle")
-## Coché : la salle commence à la tuile peinte la plus en haut à gauche. Décoché : elle commence
-## à « Room Corner »
-@export var auto_corner := true:
+@export_group("Limites")
+## Limites de la salle (cadre orange) : les côtés et le plafond comptent comme des murs, sous le
+## bas c'est la chute, la caméra s'y arrête et les tuiles hors du cadre sont ignorées.
+## Auto : le plus petit rectangle qui contient toutes les tuiles peintes. Manuelles : le
+## rectangle « Limites » du niveau, à déplacer et redimensionner dans la vue 2D (il est créé
+## tout seul la première fois, calé sur les limites auto).
+@export_enum("Auto", "Manuelles") var bounds := 0:
 	set(v):
-		auto_corner = v
-		_room_changed()
-## Case du coin en haut à gauche de la salle (quand « Auto Corner » est décoché), en cases de la Carte
-@export var room_corner := Vector2i.ZERO:
-	set(v):
-		room_corner = v
-		_room_changed()
-## Taille de la salle en cases, depuis son coin ; (0, 0) : jusqu'aux dernières tuiles peintes
-@export var room_size := Vector2i.ZERO:
-	set(v):
-		room_size = v
+		bounds = v
+		if Engine.is_editor_hint() and is_inside_tree():
+			_sync_bounds_node(true)
 		_room_changed()
 @export_group("Ascension")
 ## Écrans de la caméra en Ascension, découpés tout seuls depuis le bas quand le niveau n'a aucun
@@ -90,6 +85,7 @@ func _ready() -> void:
 func _watch_layers() -> void:
 	if not is_inside_tree():
 		return
+	_sync_bounds_node()
 	for map in _layers():
 		if not map.changed.is_connected(_room_changed):
 			map.changed.connect(_room_changed)
@@ -99,6 +95,37 @@ func _watch_layers() -> void:
 func _room_changed() -> void:
 	queue_redraw()
 	update_configuration_warnings()
+
+
+# Le rectangle « Limites » (levels/limites.gd), enfant direct du niveau, ou null
+func _bounds_node() -> LevelBounds:
+	for child in get_children():
+		if child is LevelBounds:
+			return child
+	return null
+
+
+# Dans l'éditeur : en mode Manuelles, crée le rectangle s'il manque (calé sur les limites auto)
+# et le montre ; en mode Auto, le cache sans l'effacer, pour le retrouver en revenant en Manuelles.
+# Seul le passage en Manuelles le crée : effacé à la main, il ne revient pas tout seul.
+func _sync_bounds_node(create := false) -> void:
+	var node := _bounds_node()
+	if create and bounds == 1 and node == null:
+		var rect := _used_rect()
+		if rect.size == Vector2i.ZERO:
+			rect = Rect2i(0, 0, 30, 17)  # un écran
+		node = LevelBounds.new()
+		node.name = "Limites"
+		node.position = Vector2(rect.position * TILE)
+		node.size = Vector2(rect.size * TILE)
+		add_child(node)
+		move_child(node, 0)  # sous tout le reste : un clic dans la salle sélectionne d'abord le reste
+		var root := get_tree().edited_scene_root
+		node.owner = root if root and (root == self or root.is_ancestor_of(self)) else self
+	if node:
+		node.visible = bounds == 1
+		if not node.item_rect_changed.is_connected(_room_changed):
+			node.item_rect_changed.connect(_room_changed)
 
 
 const SCREEN := Vector2(480, 270)  # un écran de jeu, en px
@@ -182,6 +209,8 @@ func _get_configuration_warnings() -> PackedStringArray:
 	for e in _elements(self):
 		if not room.has_point(Vector2i((_offset_of(e) / TILE).round())):
 			out.append("L'élément « %s » est hors de la salle (cadre orange)." % e.name)
+	if bounds == 1 and _bounds_node() == null:
+		out.append("Limites « Manuelles » sans rectangle « Limites » : le jeu les calcule en Auto. Repasse en Auto puis en Manuelles pour le recréer.")
 	if moved:
 		out.append("Un calque de tuiles a été déplacé : remets sa position à (0, 0), sinon le jeu ne le place pas où on le voit.")
 	if counts.get("P", 0) != 1:
@@ -228,19 +257,28 @@ func _used_rect() -> Rect2i:
 	return rect
 
 
-# Coin de la salle : la tuile la plus en haut à gauche, ou « Room Corner ». On peut peindre partout,
-# même au-dessus ou à gauche de l'origine du nœud : la carte est recalée en (0, 0) au lancement
+# Coin de la salle, en cases : la tuile la plus en haut à gauche (Auto), ou le coin du rectangle
+# « Limites » (Manuelles). On peut peindre partout, même au-dessus ou à gauche de l'origine du
+# nœud : la carte est recalée en (0, 0) au lancement
 func _origin() -> Vector2i:
-	return _used_rect().position if auto_corner else room_corner
+	var manual := _manual_rect()
+	return manual.position if manual.has_area() else _used_rect().position
 
 
+# Taille de la salle en cases
 func _grid_size() -> Vector2i:
-	if room_size.x > 0 and room_size.y > 0:
-		return room_size
-	var rect := _used_rect()
-	if rect.size == Vector2i.ZERO:
-		return Vector2i.ZERO
-	return (rect.end - _origin()).max(Vector2i.ZERO)
+	var manual := _manual_rect()
+	if manual.has_area():
+		return manual.size
+	return _used_rect().size
+
+
+# Le rectangle « Limites » en cases, ou un rectangle vide en mode Auto (ou s'il manque)
+func _manual_rect() -> Rect2i:
+	if bounds != 1:
+		return Rect2i()
+	var node := _bounds_node()
+	return node.cells() if node else Rect2i()
 
 
 # Le niveau au format de level_data.gd : nom, chapitre, indices [x, y, texte] et un calque de
