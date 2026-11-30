@@ -64,6 +64,9 @@ règles n'ont pas changé :
 - **Sortie secrète `e`** : une par chapitre, cachée sous des fausses parois `%`. Elle ouvre la
   face B du chapitre.
 - **Étincelle `*`** : une par niveau ; elle ouvre le fragment du journal de ce niveau.
+- **Pont `p`** : une planche fine en haut de la case. Le fantôme tient dessus, mais la
+  traverse en sautant par en dessous (et passe à travers de côté). Les cases de pont voisines
+  sur une rangée font une seule planche. Il ne fait pas d'ombre.
 ### Les murs taillés : roche, pierre taillée, givre
 
 Pour casser l'effet « cubes », trois murs de plus, toujours en gris et blanc. Ils sont solides
@@ -152,7 +155,7 @@ jaune sur « Niveau ».
 | **Ressort** (`ressort.tscn`) | `S` | **Force** : vitesse de la propulsion (430). Posé dans la case juste au-dessus du sol ; l'aperçu montre à peu près la hauteur atteinte. |
 | **Clé** (`cle.tscn`) | | **Numero** (1 à 4) : elle ouvre les portes du même numéro. Le fantôme la ramasse en passant, elle le suit, et ouvre la première porte de son numéro qu'il touche (posé dessus, contre elle ou dessous). S'il meurt avant, elle retourne à sa place. Une clé n'ouvre qu'une porte. |
 | **Porte** (`porte.tscn`) | | **Size** (1 × 3) ; **Numero** (1 à 4). Un bloc plein qui s'efface quand une clé du même numéro la touche, et reste ouvert jusqu'à la fin du niveau, même après une mort. Le numéro est dessiné en petits points sur la clé et sur la porte. |
-| **Plateforme mobile** (`plateforme.tscn`) | `M` `W` `-` | **Size** ; **Course** : le bout B en cases depuis le bout A (là où est le nœud) : (6, 0) = 6 cases à droite, (0, -4) = 4 cases plus haut, (4, -4) = en diagonale ; **Pause** à chaque bout (0,4 s) ; **Depart** : où elle est au lancement, de 0 (en A) à 1 (en B) ; **Declenchement** : Toujours (aller-retour sans fin), Fantôme dessus (attend en A que le fantôme monte, va en B puis revient seule) ou Fantôme dessus aux deux bouts ; groupe **Aller (A → B)** : **Vitesse** moyenne en px/s (60) et **Acceleration** (Constante, Douce au départ et à l'arrivée, Douce au départ, Douce à l'arrivée) ; groupe **Retour (B → A)** : **Meme Retour** (coché = mêmes réglages qu'à l'aller), sinon **Vitesse Retour** et **Acceleration Retour**. Le rail est dessiné tout seul. |
+| **Plateforme mobile** (`plateforme.tscn`) | `M` `W` `-` | **Size** ; **Course** : le bout B en cases depuis le bout A (là où est le nœud) : (6, 0) = 6 cases à droite, (0, -4) = 4 cases plus haut, (4, -4) = en diagonale ; **Pause** à chaque bout (0,4 s) ; **Depart** : où elle est au lancement, de 0 (en A) à 1 (en B) ; **Declenchement** : Toujours (aller-retour sans fin), Fantôme dessus (attend en A que le fantôme monte, va en B puis revient seule) ou Fantôme dessus aux deux bouts ; **Propulsion** : vitesse d'arrivée (px/s, 150) à partir de laquelle elle lance le fantôme en s'arrêtant à un bout, 0 = jamais ; groupe **Aller (A → B)** : **Vitesse** moyenne en px/s (60) et **Acceleration** (Constante, Douce au départ et à l'arrivée, Douce au départ, Douce à l'arrivée) ; groupe **Retour (B → A)** : **Meme Retour** (coché = mêmes réglages qu'à l'aller), sinon **Vitesse Retour** et **Acceleration Retour**. Le rail est dessiné tout seul. |
 | **Bloc de carillon** (`bloc_carillon.tscn`) | `a` `b` | **Size** ; **Etat** : solide au repos, ou solide une fois sonné. Les cloches restent des tuiles `B`. |
 | **Bloc rythmé** (`bloc_rythme.tscn`) | `1` `2` | **Size** ; **Temps** : solide pendant la première ou la seconde moitié du cycle. Le cycle (2,4 s) est commun au niveau, la musique le suit. |
 | **Œil** (`oeil.tscn`) | `Y` `y` | **Decalage** : moment où il s'ouvre dans le cycle commun (0 = l'ancien `Y`, 0,5 = l'ancien `y`) ; **Portee** du regard en px (150). |
@@ -164,7 +167,10 @@ Quelques précisions sur le comportement :
 - **Plateforme mobile** : la vitesse réglée est une moyenne, le trajet dure toujours course ÷
   vitesse. « Douce au départ » démarre lentement et arrive vite, « Douce à l'arrivée » l'inverse.
   Le fantôme qui saute ou tombe d'une plateforme garde son élan : il continue à sa vitesse
-  jusqu'à toucher le sol, un mur, ou dasher ; si elle monte, son élan s'ajoute au saut.
+  jusqu'à toucher le sol, un mur, ou dasher ; si elle monte, son élan s'ajoute au saut. Si elle
+  arrive à un bout plus vite que sa **Propulsion**, elle lance le fantôme resté dessus en
+  s'arrêtant : il file au-delà du bout avec la vitesse qu'elle avait (un petit bond s'il allait à
+  l'horizontale). L'éditeur l'écrit « lance » près du bout concerné.
 - **Vent** : vers le haut, il soulève le fantôme ; vers le bas, il le plaque plus vite qu'une
   chute ; de côté, il l'emporte au sol comme en l'air, et on avance à peine contre lui. Le dash
   passe à travers sans être dévié. Deux vents opposés qui se chevauchent s'annulent (selon leur
@@ -213,6 +219,25 @@ Ne déplace pas un calque (sa position doit rester (0, 0)) : l'éditeur le signa
 | **Auto Corner** / **Room Corner** | Coin en haut à gauche de la salle : automatique (tuile la plus en haut à gauche), ou la case choisie. |
 | **Room Size** | Taille de la salle en cases depuis son coin ; (0, 0) : automatique. |
 
+## Tester un niveau sans repasser par le début
+
+Ouvre la scène du niveau et appuie sur **F6** (« Lancer la scène actuelle », en haut à droite) :
+le jeu s'ouvre directement dans ce niveau, relu depuis le disque, donc avec tes dernières
+modifications. Ça marche pour les niveaux de l'histoire comme pour l'Ascension, à condition que
+le niveau soit déjà dans sa liste (`levels/list.tres` ou `levels/ascension/list.tres`).
+
+Pour partir d'ailleurs que du départ `P` (utile en haut du Phare) : ajoute sous le nœud racine un
+**Marker2D** nommé exactement `DepartTest`, et place-le là où le fantôme doit apparaître (juste
+au-dessus d'un sol). Il ne sert qu'à F6 : le jeu normal l'ignore, tu peux le laisser dans la scène.
+Les temps faits en test ne comptent pas dans les records.
+
+**Rechargement à chaud** : tant que le jeu tourne depuis l'éditeur (F5 ou F6), sauvegarde la
+scène du niveau en cours (**Ctrl+S**) et le jeu le reconstruit dans la seconde, sans s'arrêter :
+le fantôme reste où il est, avec son élan, et le chrono continue. On peut donc peindre une
+corniche, sauvegarder, et la voir apparaître sous le fantôme. Les éléments (blocs rythmés,
+ressorts…) repartent de zéro. Pour voir le jeu dans l'éditeur plutôt que dans une fenêtre à part,
+utilise l'onglet **Jeu** en haut de l'éditeur. Dans un jeu exporté, rien de tout ça n'est actif.
+
 ## Ajouter un niveau
 
 1. Dans le dock Système de fichiers, duplique `levels/modele.tscn` (une salle d'un écran avec
@@ -243,3 +268,87 @@ suivants ; il faut alors insérer un fragment au même endroit.
   (`element.gd`), avec ses réglages en `@export`, son aperçu dans `_draw()` et ses réglages
   pour le jeu dans `element_data()` (un dictionnaire avec un `"type"`) ; une scène `.tscn` d'un
   seul nœud avec ce script ; puis son cas dans `scripts/main.gd` (`_add_elements`).
+
+## Le mode Ascension
+
+L'Ascension est un mode à part, ouvert depuis l'écran titre (« Ascension »). Le jeu principal
+ne change pas. Ses niveaux sont rangés dans `levels/ascension/`, dans l'ordre de
+`levels/ascension/list.tres`, et ils se peignent exactement comme les autres. Ils ne comptent ni
+dans la partie, ni dans les chapitres, ni dans le journal. Leurs records sont gardés à part, par
+nom de niveau.
+
+La physique y est différente (`scripts/physique/Player.cs`, `AscentProcess`) :
+
+- **pas de dash ni de wall jump** ;
+- au sol, on marche lentement ; **maintenir saut charge le saut** (le fantôme se tasse). La
+  charge plafonne à 1 s, mais le fantôme ne part qu'au relâcher : la visée compte jusque-là. **Gauche et droite comptent en pourcentage de la
+  charge** : tenir droite pendant toute la charge (courte ou longue) donne 100 % d'élan à
+  droite, la moitié du temps 50 %, et tenir gauche retire autant ; sans rien tenir, il saute
+  tout droit. La visée règle l'angle (jusqu'à 60° depuis la verticale, `AscentMaxAngle`) : la
+  force du saut se partage entre la hauteur et le côté. Plus la charge est longue, plus il saute haut (jusqu'à
+  environ 8 cases) ;
+- **en l'air, plus aucun contrôle** ;
+- **un mur renvoie le fantôme** dans l'autre sens, en gardant presque tout son élan ; un plafond le
+  fait retomber ;
+- tomber ne tue pas : on retombe plus bas et il faut tout remonter. Les niveaux doivent donc
+  avoir un **sol tout en bas**. À l'atterrissage, le fantôme **s'écrase au sol** dès 2 cases de chute :
+  plus la chute est haute, plus il s'aplatit et plus il met de temps à se relever (jusqu'à
+  0,9 s, sans pouvoir bouger), avec de la poussière qui gicle (constantes `Splat…`). Une chute de plus de 6 cases secoue l'écran et compte comme
+  une « chute » (affichée avec le temps).
+
+**La caméra ne défile pas** : elle montre un écran fixe à la fois, et change d'écran d'un coup.
+Il y a deux façons de régler les écrans :
+
+- **Automatique** (rien à faire) : le niveau est découpé en écrans empilés depuis le bas. Leur
+  taille se règle avec **Screen Zoom** (nœud Niveau, groupe « Ascension » de l'Inspecteur) : à 1,
+  un écran fait 30 × 17 cases ; à 0,8 (par défaut), 38 × 21. Plus petit = on voit plus loin. Une
+  salle moins large qu'un écran est centrée, on voit un peu le décor de chaque côté.
+- **À la main** : glisse `levels/ecran.tscn` dans la scène (de préférence sous un nœud
+  « Écrans »), une fois par écran. Son coin en haut à gauche se cale sur la grille, et **Size**
+  donne sa taille en cases. Dans le jeu, la caméra montre l'écran où se trouve le fantôme, zoomée
+  pour qu'il tienne en entier ; le cadre pâle autour montre ce que la fenêtre voit vraiment quand
+  l'écran n'a pas ses proportions (16:9, par exemple 32 × 18 ou 40 × 22,5). Les écrans peuvent
+  se chevaucher : on reste sur l'écran actuel tant que le fantôme y est, ce qui évite de basculer
+  sans arrêt sur une limite. Hors de tout écran, c'est le plus proche qui est montré. Dès qu'un
+  niveau a au moins un nœud Ecran, le découpage automatique ne sert plus. Dès que le fantôme passe le haut d'un écran, on bascule d'un coup
+sur celui du dessus (et inversement en tombant). Le dernier écran est calé sur le haut de la
+salle, donc il chevauche un peu le précédent. Dans l'éditeur, les scènes de `levels/ascension/`
+montrent ces limites en bleu, avec le numéro de chaque écran : on y voit tout de suite un saut
+qui se fait à cheval sur deux écrans.
+
+L'option **Debug · trajectoire du saut** (Options) montre pendant la charge un trait dans la
+direction du saut et la courbe qu'il suivrait, sans tenir compte des murs.
+
+Les réglages (hauteur, portée, temps de charge, rebond) sont les constantes `Ascent…` en haut de
+`Player.cs`. Repère pour dessiner : tout droit à pleine charge, le fantôme monte d'environ 8 cases ; à
+60°, il ne monte plus que de 2 cases mais file d'une quinzaine de cases sur le côté. Les pics marchent encore, mais une mort
+ramène au départ `P` : à utiliser avec parcimonie.
+
+### Le Phare
+
+L'Ascension tient en un seul grand niveau, `levels/ascension/phare.tscn` (30 × 280 cases, une
+quinzaine d'écrans), en dix zones du bas vers le haut, de plus en plus dures :
+
+1. **Les racines** (roche `r`) : sol bosselé, corniches dans les parois, un surplomb ;
+2. **La tour** (pierre taillée `t`) : paliers en quinconce, une cheminée étroite où l'on rebondit
+   d'une paroi à l'autre, un plancher troué qui renvoie tout en bas ;
+3. **Les éboulis** : des **pentes raides** (`j`, `k`). En Ascension, une pente à 45° n'est pas un
+   sol : on y glisse en prenant de la vitesse (`AscentFloorAngle`, `AscentSlideMax`), et au bout
+   on est projeté dans le prolongement de la pente : il faut viser les replats ;
+4. **Le vent** : deux éléments Vent, une rafale vers la gauche puis une vers la droite, qui
+   dévient le fantôme en l'air (`AscentWindAccel`) ;
+5. **Le givre** (`g`) : les corniches glissent, le fantôme continue sur son élan en atterrissant ;
+   au-dessus, la tour continue :
+6. **Les ressorts** : un ressort sur l'ancien sommet, puis des **pierres fissurées** qui tombent
+   vite : pas le temps de charger un grand saut dessus, il faut enchaîner de petits sauts ;
+7. **L'horloge** : des **blocs rythmés** en alternance, à prendre au bon temps (la charge dure
+   jusqu'à 1 s, le bloc reste 1,2 s) ;
+8. **Le carillon** : la **cloche** est sur la corniche de gauche ; une fois sonnée, la marche du
+   bas disparaît et les marches qui montent apparaissent ;
+9. **La clé** : une **trappe** (porte) ferme le haut de la salle ; la clé attend sur une
+   corniche à gauche. Tomber ne la fait pas perdre ;
+10. **La lanterne** : une bulle **sans pesanteur** (le fantôme flotte sur son élan), du givre,
+    et la sortie tout en haut à gauche.
+
+Sur le **givre**, le fantôme garde son élan en atterrissant, même écrasé ; dès qu'il charge un
+saut, il se cale et ne glisse plus.
