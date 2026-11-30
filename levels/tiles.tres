@@ -2,7 +2,7 @@
 
 [ext_resource type="Texture2D" uid="uid://cljqe4l1ekq2q" path="res://levels/tiles.png" id="1_psjq4"]
 [ext_resource type="Texture2D" uid="uid://6gn1awjb1jfa" path="res://levels/murs.png" id="murs_png"]
-[ext_resource type="Texture2D" path="res://levels/mur_invisible.png" id="mur_invisible_png"]
+[ext_resource type="Texture2D" uid="uid://3xybkqibtqkm" path="res://levels/mur_invisible.png" id="mur_invisible_png"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_nvfl4"]
 texture = ExtResource("1_psjq4")
