@@ -2,16 +2,13 @@
 # par caractère de l'ancien format texte). L'ordre doit rester celui de CHARS dans levels/level.gd.
 # Les icônes des mécaniques devenues éléments réglables (levels/elements/) restent dessinées pour
 # ne pas décaler les autres, mais levels/tiles.tres n'en fait plus des tuiles.
-# Écrit aussi, à côté, mur_invisible.png : l'icône du mur invisible (source 2 de tiles.tres), qui
-# ne sert que dans l'éditeur.
 #   python3 tools/make_tiles.py levels/tiles.png
-import os
 import sys
 from PIL import Image, ImageDraw
 
 T = 16
 COLS = 8
-CHARS = "#%=^v<>-" "LOX|12ab" "iMWSB~HR" "PCDEe*Yy" "_()0p"
+CHARS = "#%=^v<>-" "LOX|12ab" "iMWSB~HR" "PCDEe*Yy" "_()0pI"
 
 img = Image.new("RGBA", (COLS * T, (len(CHARS) + COLS - 1) // COLS * T), (0, 0, 0, 0))
 d = ImageDraw.Draw(img)
@@ -184,18 +181,13 @@ for n, ch in enumerate(CHARS):
             d.line([x + k, y + 4, x + k, y + 9], fill=(110, 90, 60, 255))
         d.line([x + 8, y + 13, x + 8, y + 7], fill=(170, 220, 255, 255))
         d.line([x + 6, y + 9, x + 8, y + 7, x + 10, y + 9], fill=(170, 220, 255, 255))
+    elif ch == "I":  # mur invisible : voile bleu pâle hachuré au liseré pointillé (rien en jeu)
+        d.rectangle([x, y, x + 15, y + 15], fill=(120, 200, 255, 70))
+        for i in range(1 - T, T, 5):
+            d.line([x + max(0, i), y + max(0, -i), x + min(15, i + 15), y + min(15, 15 - i)], fill=(150, 215, 255, 150))
+        for i in range(0, T, 3):
+            for q in [(x + i, y), (x + i, y + 15), (x, y + i), (x + 15, y + i)]:
+                d.point(q, fill=(200, 240, 255, 255))
 
 img.save(sys.argv[1])
 
-
-# Mur invisible : voile bleu pâle hachuré au liseré pointillé, bien visible dans l'éditeur.
-# En jeu, rien n'est dessiné (scripts/main.gd).
-inv = Image.new("RGBA", (T, T), (0, 0, 0, 0))
-d = ImageDraw.Draw(inv)
-d.rectangle([0, 0, T - 1, T - 1], fill=(120, 200, 255, 70))
-for i in range(-T, T, 5):
-    d.line([max(0, i), max(0, -i), min(15, i + 15), min(15, 15 - i)], fill=(150, 215, 255, 150))
-for i in range(0, T, 3):
-    for p in [(i, 0), (i, 15), (0, i), (15, i)]:
-        d.point(p, fill=(200, 240, 255, 255))
-inv.save(os.path.join(os.path.dirname(sys.argv[1]) or ".", "mur_invisible.png"))
