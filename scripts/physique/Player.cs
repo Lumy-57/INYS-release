@@ -79,6 +79,9 @@ public partial class Player : CharacterBody2D
 
 	// Taille de la boîte du fantôme, en pixels
 	public static readonly Vector2 BoxSize = new(10, 14);
+	// Écrasement par une plateforme mobile : le fantôme meurt dès qu'il rentre de plus de ce
+	// nombre de pixels dans un solide (il ne traverse jamais un mur)
+	public const float CrushDepth = 2f;
 
 	static readonly Vector2[] WindDirs = { Vector2.Up, Vector2.Down, Vector2.Left, Vector2.Right };
 
@@ -655,6 +658,12 @@ public partial class Player : CharacterBody2D
 
 	void AfterMove(float fall)
 	{
+		if (Crushed())
+		{
+			Die();
+			if (Dead)
+				return;
+		}
 		bool onFloor = IsOnFloor();
 		// Plateforme mobile : sur elle, on retient sa vitesse ; en la quittant (saut, chute), on la
 		// garde. Vers le haut, elle s'ajoute aussi au saut.
@@ -691,6 +700,49 @@ public partial class Player : CharacterBody2D
 			EmitSignal(SignalName.Landed);
 		}
 		WasOnFloor = onFloor;
+	}
+
+	// Vrai si une plateforme mobile (Mover.cs) coince le fantôme contre un solide : poussé par elle,
+	// il ne peut plus s'écarter et se retrouve enfoncé dans un mur, un plafond, un sol ou une autre
+	// plateforme. Sans ça, le moteur le ferait ressortir de l'autre côté du mur.
+	bool Crushed()
+	{
+		var space = GetWorld2D().DirectSpaceState;
+		var exclude = new Godot.Collections.Array<Rid> { GetRid() };
+		// Une plateforme mobile doit le toucher : seul ce qui bouge peut l'écraser
+		if (!Hits(space, BoxSize + new Vector2(2f, 2f), exclude, true))
+			return false;
+		// … et il est enfoncé dans un solide, au-delà du jeu laissé aux pentes et aux coins
+		return Hits(space, BoxSize - new Vector2(CrushDepth, CrushDepth) * 2f, exclude, false);
+	}
+
+	// Un solide recoupe-t-il une boîte de cette taille centrée sur le fantôme ? Les passerelles
+	// (traversables par dessous) ne comptent pas ; moverOnly ne cherche que les plateformes mobiles.
+	bool Hits(PhysicsDirectSpaceState2D space, Vector2 size, Godot.Collections.Array<Rid> exclude, bool moverOnly)
+	{
+		var query = new PhysicsShapeQueryParameters2D
+		{
+			Shape = new RectangleShape2D { Size = size },
+			Transform = new Transform2D(0f, GlobalPosition),
+			CollisionMask = CollisionMask,
+			CollideWithAreas = false,
+			Exclude = exclude,
+		};
+		foreach (var hit in space.IntersectShape(query, 8))
+		{
+			if (hit["collider"].AsGodotObject() is not CollisionObject2D body)
+				continue;
+			if (moverOnly)
+			{
+				if (body is Mover)
+					return true;
+				continue;
+			}
+			uint owner = body.ShapeFindOwner(hit["shape"].AsInt32());
+			if (!body.IsShapeOwnerOneWayCollisionEnabled(owner))
+				return true;
+		}
+		return false;
 	}
 
 	void SpawnAfterimage()
