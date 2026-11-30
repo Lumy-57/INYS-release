@@ -794,6 +794,8 @@ func _add_elements(elements: Array, bell_cells: Array) -> Node2D:
 					ex.length = e["width"] * TILE - 2.0
 					ex.position = base + Vector2(e["width"] * TILE - 1.0, 8)
 				else:
+					# Debout, la largeur est sa hauteur : elle monte depuis le sol de la case du nœud
+					ex.length = e["width"] * TILE - 2.0
 					ex.position = base + Vector2(8, 16)
 				ex.entered.connect(_on_exit)
 				level_root.add_child(ex)
@@ -1685,6 +1687,8 @@ func _collect_cullables() -> void:
 			area = Rect2(child.position - Vector2(24, 40), Vector2(48, 56))
 			if s == ExitPortal and child.flat:
 				area = Rect2(child.position - Vector2(child.length + 16, 24), Vector2(child.length + 32, 48))
+			elif s == ExitPortal:
+				area = Rect2(child.position - Vector2(24, child.length + 16), Vector2(48, child.length + 32))
 		elif s == CrumbleBlock or s == Door:
 			area = child.Rect
 		elif s == Updraft or s == ZeroGravity:
