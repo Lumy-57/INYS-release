@@ -47,8 +47,9 @@ Une case vide (rien de peint) est du vide, comme l'ancien `.`.
 Chaque tuile correspond à un caractère de l'ancien format texte (entre parenthèses), et les
 règles n'ont pas changé :
 
-- **Salle** : le cadre orange. La caméra s'arrête au cadre et, sous son bas, c'est la chute.
-  Au-delà des dernières tuiles chargées, les côtés et le plafond comptent comme des murs. Ses limites se règlent avec **Bounds** (groupe « Limites » du nœud
+- **Salle** : le cadre orange. Les côtés et le plafond hors de la salle comptent comme des
+  murs ; sous la dernière rangée, c'est la chute ; la caméra s'arrête au cadre ; les tuiles hors
+  du cadre sont ignorées. Ses limites se règlent avec **Bounds** (groupe « Limites » du nœud
   Niveau), voir [Les limites du niveau](#les-limites-du-niveau-auto-ou-manuelles).
 - **Départ `P`** : un seul par niveau, le fantôme apparaît sur cette case.
 - **Bougie `C`, ressort `S`, sortie `E`** : posés sur le sol, dans la case juste au-dessus.
@@ -215,11 +216,12 @@ Ne déplace pas un calque (sa position doit rester (0, 0)) : l'éditeur le signa
 
 ## Les limites du niveau : auto ou manuelles
 
-Le cadre orange est la salle : la caméra s'y arrête, et sous son bas c'est la chute. Le réglage **Bounds** (groupe « Limites » du nœud Niveau) choisit comment il est fait :
+Le cadre orange est la salle : murs sur les côtés et au plafond, chute sous le bas, bornes de la
+caméra. Le réglage **Bounds** (groupe « Limites » du nœud Niveau) choisit comment il est fait :
 
 - **Auto** (par défaut) : le plus petit rectangle qui contient toutes les tuiles peintes, tous
   calques confondus. Tu peux agrandir un niveau dans tous les sens, même au-dessus ou à gauche
-  de l'origine du nœud, et le cadre suit tout seul. Ses côtés et son plafond sont des murs.
+  de l'origine du nœud, et le cadre suit tout seul.
 - **Manuelles** : le cadre est un rectangle **Limites** que tu places toi-même. En passant en
   Manuelles, il est créé tout seul (premier enfant du nœud Niveau), calé sur les limites auto.
   Sélectionne-le et tire ses poignées dans la vue 2D pour le redimensionner, ou déplace-le
@@ -227,19 +229,10 @@ Le cadre orange est la salle : la caméra s'y arrête, et sous son bas c'est la 
   aussi taper ses valeurs dans l'Inspecteur (Layout > Transform : Position et Size, en px). Il
   ne se voit pas en jeu.
 
-En Manuelles, **toutes les tuiles peintes restent dans le jeu, même hors du cadre** : murs
-invisibles, décor, pics… Seules la caméra et la chute suivent le cadre. Le jeu charge le plus
-petit rectangle qui contient le cadre et toutes les tuiles ; au-delà de ce rectangle, les côtés
-et le plafond comptent comme des murs. Attention : si des tuiles dépassent du cadre, ses côtés
-ne bloquent plus tout seuls, le fantôme peut sortir de l'écran. Ferme-les avec des murs (ou des
-murs invisibles) si besoin.
-
-Les limites manuelles servent à cacher un bord de la salle (murs invisibles ou décor juste hors
-de l'écran), à laisser du vide autour des tuiles (de l'air sous le plafond, une chute plus
-basse), ou à cadrer la caméra plus serré que la carte.
-
 En repassant en Auto, le rectangle est seulement caché : revenir en Manuelles le retrouve tel
-quel.
+quel. Les limites manuelles servent à laisser du vide autour des tuiles (un saut dans le vide à
+gauche, de l'air sous le plafond), ou à couper des tuiles de brouillon qui traînent hors du
+cadre (elles sont ignorées, le triangle jaune le signale).
 
 Si le rectangle a été effacé alors que le niveau est en Manuelles, le triangle jaune le signale
 et le jeu calcule les limites en Auto : repasse en Auto puis en Manuelles pour le recréer.
