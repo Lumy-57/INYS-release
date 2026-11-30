@@ -46,11 +46,11 @@ const INVISIBLE := "I"
 ## Teinte de l'épilogue, de 0 (noir et blanc) à 1 (couleurs)
 @export_range(0.0, 1.0, 0.05) var colors := 0.0
 @export_group("Limites")
-## Limites de la salle (cadre orange) : les côtés et le plafond comptent comme des murs, sous le
-## bas c'est la chute, la caméra s'y arrête et les tuiles hors du cadre sont ignorées.
+## Limites de la salle (cadre orange) : la caméra s'y arrête et sous le bas c'est la chute.
 ## Auto : le plus petit rectangle qui contient toutes les tuiles peintes. Manuelles : le
 ## rectangle « Limites » du niveau, à déplacer et redimensionner dans la vue 2D (il est créé
-## tout seul la première fois, calé sur les limites auto).
+## tout seul la première fois, calé sur les limites auto) ; les tuiles hors du cadre restent
+## dans le jeu.
 @export_enum("Auto", "Manuelles") var bounds := 0:
 	set(v):
 		bounds = v
@@ -77,7 +77,7 @@ func _ready() -> void:
 		var marker := get_node_or_null(TEST_MARKER) as Node2D
 		test_start = Vector2.INF
 		if marker:
-			test_start = _offset_of(marker) - Vector2(_origin()) * TILE
+			test_start = _offset_of(marker) - Vector2(_loaded().position) * TILE
 		get_tree().change_scene_to_file.call_deferred("res://scenes/main.tscn")
 
 
@@ -195,7 +195,7 @@ func _get_configuration_warnings() -> PackedStringArray:
 		out.append("Il manque la TileMapLayer « Carte ».")
 		return out
 	var counts := {}
-	var room := Rect2i(_origin(), _grid_size())
+	var room := _loaded()
 	var outside := false
 	var moved := false
 	for map in layers:
@@ -281,11 +281,22 @@ func _manual_rect() -> Rect2i:
 	return node.cells() if node else Rect2i()
 
 
+# La zone chargée en jeu, en cases : la salle, plus en Manuelles toutes les tuiles peintes autour
+# (murs invisibles, décor…). Elles restent dans le jeu même hors du cadre : seules la caméra et la
+# chute suivent le cadre.
+func _loaded() -> Rect2i:
+	var room := Rect2i(_origin(), _grid_size())
+	var used := _used_rect()
+	if _manual_rect().has_area() and used.has_area():
+		return room.merge(used)
+	return room
+
+
 # Le niveau au format de level_data.gd : nom, chapitre, indices [x, y, texte] et un calque de
 # carte en texte par TileMapLayer (toutes de la même taille, "." pour une case vide)
 func to_data() -> Dictionary:
-	var origin := _origin()
-	var size := _grid_size()
+	var origin := _loaded().position
+	var size := _loaded().size
 	var layers := []
 	for map in _layers():
 		var rows := []
@@ -320,7 +331,8 @@ func to_data() -> Dictionary:
 		var r: Rect2 = s.rect()
 		r.position = _offset_of(s) - Vector2(origin) * TILE
 		screens.append(r)
-	var data := {"name": level_name, "chapter": chapter, "hints": hints, "layers": layers, "elements": elements,
+	var data := {"bounds": Rect2(Vector2(_origin() - origin) * TILE, Vector2(_grid_size()) * TILE),
+		"name": level_name, "chapter": chapter, "hints": hints, "layers": layers, "elements": elements,
 		"screens": screens, "screen_zoom": screen_zoom}
 	if bside:
 		data["bside"] = true

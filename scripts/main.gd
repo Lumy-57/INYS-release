@@ -87,7 +87,10 @@ var player: CharacterBody2D
 var hint_orb: Node2D  # orbe blanche qui dit les indices
 var camera: Camera2D
 var respawn_point := Vector2.ZERO
-var room_size := Vector2.ZERO
+var room_size := Vector2.ZERO  # toute la zone chargée (la carte)
+# Les limites de la salle (le cadre orange de l'éditeur), en px : bornes de la caméra et de la
+# chute. La carte entière, sauf en limites « Manuelles » où des tuiles chargées peuvent déborder.
+var room_bounds := Rect2()
 var crystals: Array = []
 var crumbles: Array = []
 var keys: Array = []  # clés du niveau (key.gd) : elles reviennent à leur place après une mort
@@ -400,6 +403,7 @@ func _load_level(index: int) -> void:
 	var h := grid.size()
 	var w: int = grid[0].size() if h > 0 else 0
 	room_size = Vector2(w, h) * TILE
+	room_bounds = data.get("bounds", Rect2(Vector2.ZERO, room_size))
 
 	var is_solid := func(x: int, y: int) -> bool:
 		if x < 0 or x >= w or y < 0:
@@ -635,10 +639,10 @@ func _load_level(index: int) -> void:
 		music.set_intensity(0.7 * in_game + 0.3 * in_chapter)
 	music.set_clocks(tb, watchers)
 
-	camera.limit_left = 0
-	camera.limit_top = 0
-	camera.limit_right = int(room_size.x)
-	camera.limit_bottom = int(room_size.y)
+	camera.limit_left = int(room_bounds.position.x)
+	camera.limit_top = int(room_bounds.position.y)
+	camera.limit_right = int(room_bounds.end.x)
+	camera.limit_bottom = int(room_bounds.end.y)
 	camera.zoom = Vector2.ONE * _base_zoom()
 	# Ascension : l'écran peut être plus large que la salle (la caméra se centre dessus) ; avec des
 	# écrans posés à la main, la caméra montre exactement ce qu'ils disent, sans bornes
@@ -1008,7 +1012,7 @@ func _mirror_update() -> void:
 		cam_follow.global_position = pts[0]
 	if player.Dead or reflection.Dead:
 		return
-	if reflection.global_position.y > room_size.y + 24:
+	if reflection.global_position.y > room_bounds.end.y + 24:
 		_mirror_lost(reflection)
 		return
 	# Les deux fantômes doivent rester à l'écran : si l'un en sort, les deux meurent
@@ -1635,12 +1639,14 @@ func _ascent_screen_update() -> void:
 	var zoom := ascent_auto_zoom
 	if ascent_screens.is_empty():
 		var size := VIEW_HALF * 2.0 / ascent_auto_zoom
-		screen = Vector2i(floori(p.x / size.x), floori((room_size.y - p.y) / size.y))
-		center = Vector2((screen.x + 0.5) * size.x, room_size.y - (screen.y + 0.5) * size.y)
+		# Découpage depuis le coin en bas à gauche de la salle (le cadre orange)
+		var b := room_bounds
+		screen = Vector2i(floori((p.x - b.position.x) / size.x), floori((b.end.y - p.y) / size.y))
+		center = Vector2(b.position.x + (screen.x + 0.5) * size.x, b.end.y - (screen.y + 0.5) * size.y)
 		# Salle moins large qu'un écran : on la centre
-		if room_size.x <= size.x:
+		if b.size.x <= size.x:
 			screen.x = 0
-			center.x = room_size.x * 0.5
+			center.x = b.get_center().x
 	else:
 		var i := screen.x if screen.y == -2 else -1
 		if i < 0 or i >= ascent_screens.size() or not ascent_screens[i].has_point(p):
@@ -1777,7 +1783,7 @@ func _process(delta: float) -> void:
 	if reflection:
 		since_respawn += delta
 		_mirror_update()
-	if not player.Dead and player.global_position.y > room_size.y + 24:
+	if not player.Dead and player.global_position.y > room_bounds.end.y + 24:
 		if reflection:
 			_mirror_lost(player)
 		elif Settings.invincible:
