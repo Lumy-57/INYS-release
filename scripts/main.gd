@@ -832,7 +832,8 @@ func _add_elements(elements: Array, bell_cells: Array) -> Node2D:
 				mv.Propel = e.get("propel", 150.0)
 				mv.Player = player
 				level_root.add_child(mv)
-				rails.append_array(_rail_points(rect, e["course"]))
+				if e.get("show_rail", true):
+					rails.append_array(_rail_points(rect, e["course"]))
 			"chime":
 				chime_runs[e["kind"]].append(rect)
 			"timed":
