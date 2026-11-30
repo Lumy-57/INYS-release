@@ -48,6 +48,7 @@ const HintOrb = preload("res://scripts/hint_orb.gd")
 const OrbBlocks = preload("res://scripts/physique/OrbBlocks.cs")
 const FakeWall = preload("res://scripts/fake_wall.gd")
 const Palette = preload("res://scripts/palette.gd")
+const Fireflies = preload("res://scripts/fireflies.gd")
 const Slopes = preload("res://scripts/slopes.gd")
 const UpdateCheck = preload("res://scripts/update_check.gd")
 
@@ -622,6 +623,9 @@ func _load_level(index: int) -> void:
 	var backdrop := Backdrop.new()
 	level_root.add_child(backdrop)
 	backdrop.setup(data.get("chapter", ""), room_size, colors)
+	# Le décor libre posé dans la scène du niveau (particules, sprites, lumières…)
+	for packed in data.get("decor", []):
+		level_root.add_child(packed.instantiate())
 	# Épilogue : le noir s'adoucit, la lueur du fantôme se réchauffe, la musique se calme
 	ambient.color = Palette.ambient(colors)
 	player.Light.color = Palette.light(colors)
@@ -769,6 +773,17 @@ func _add_elements(elements: Array, bell_cells: Array) -> Node2D:
 				ud.force = e["force"]
 				ud.player = player
 				level_root.add_child(ud)
+			"lucioles":
+				var ff := Fireflies.new()
+				ff.rect = rect
+				ff.count = e["count"]
+				ff.color = e["color"]
+				ff.glow = e["glow"]
+				ff.speed = e["speed"]
+				ff.blink = e["blink"]
+				ff.lights = e["lights"]
+				ff.player = player
+				level_root.add_child(ff)
 			"zero_g":
 				var zg := ZeroGravity.new()
 				zg.rect = rect
@@ -1693,6 +1708,8 @@ func _collect_cullables() -> void:
 			area = child.Rect
 		elif s == Updraft or s == ZeroGravity:
 			area = child.rect
+		elif s == Fireflies:
+			area = child.rect.grow(16.0)
 		else:
 			continue
 		ascent_cullables.append([child, area])

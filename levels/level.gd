@@ -331,9 +331,14 @@ func to_data() -> Dictionary:
 		var r: Rect2 = s.rect()
 		r.position = _offset_of(s) - Vector2(origin) * TILE
 		screens.append(r)
+	# Le décor libre (particules, sprites, lumières… posés tels quels dans la scène) : chaque nœud
+	# est recopié avec ses enfants, placé depuis le coin de la salle
+	var decor := []
+	for node in _decor(self):
+		decor.append(_pack_decor(node, _offset_of(node) - Vector2(origin) * TILE))
 	var data := {"bounds": Rect2(Vector2(_origin() - origin) * TILE, Vector2(_grid_size()) * TILE),
 		"name": level_name, "chapter": chapter, "hints": hints, "layers": layers, "elements": elements,
-		"screens": screens, "screen_zoom": screen_zoom}
+		"screens": screens, "screen_zoom": screen_zoom, "decor": decor}
 	if bside:
 		data["bside"] = true
 		data["line"] = line
@@ -353,6 +358,41 @@ func _elements(node: Node) -> Array:
 		elif not c is TileMapLayer:
 			out.append_array(_elements(c))
 	return out
+
+
+# Le décor libre : tous les nœuds visibles que le jeu ne relit pas autrement (CPUParticles2D,
+# GPUParticles2D, Sprite2D, PointLight2D, Polygon2D…, ou une scène qu'on y a glissée). Les simples Node2D sans script servent de
+# dossiers : on regarde dedans. Les calques, éléments, indices, limites, écrans et le DepartTest
+# ne sont pas du décor.
+func _decor(node: Node) -> Array:
+	var out := []
+	for c in node.get_children():
+		if c is TileMapLayer or c.has_method("element_data") or c is LevelBounds or c is CameraScreen \
+				or c is Marker2D or c.name == "Indices":
+			continue
+		if c.get_class() in ["Node", "Node2D"] and c.get_script() == null:
+			out.append_array(_decor(c))
+		elif c is Node2D:
+			out.append(c)
+	return out
+
+
+# Une copie du nœud de décor et de ses enfants, prête à poser dans le jeu, à sa place dans la salle
+func _pack_decor(node: Node2D, at: Vector2) -> PackedScene:
+	var copy: Node2D = node.duplicate(DUPLICATE_SCRIPTS | DUPLICATE_GROUPS)
+	copy.scene_file_path = ""
+	copy.position = at
+	_own(copy, copy)
+	var packed := PackedScene.new()
+	packed.pack(copy)
+	copy.free()
+	return packed
+
+
+func _own(node: Node, root: Node) -> void:
+	for c in node.get_children():
+		c.owner = root
+		_own(c, root)
 
 
 # Position d'un nœud dans le repère du niveau (sans passer par l'arbre de scène : au lancement,
