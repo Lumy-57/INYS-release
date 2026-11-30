@@ -47,14 +47,10 @@ Une case vide (rien de peint) est du vide, comme l'ancien `.`.
 Chaque tuile correspond à un caractère de l'ancien format texte (entre parenthèses), et les
 règles n'ont pas changé :
 
-- **Salle** : le cadre orange. Par défaut, c'est le plus petit rectangle qui contient toutes
-  les tuiles peintes : tu peux agrandir un niveau dans tous les sens, même au-dessus ou à
-  gauche de l'origine du nœud, et la caméra suit toute seule. Pour choisir toi-même le coin,
-  décoche **Auto Corner** (groupe « Salle » du nœud Niveau) et règle **Room Corner** : la case
-  du coin en haut à gauche, comptée depuis la croix rouge de l'origine (case (0, 0), une case
-  = 16 px ; (0, -8) est 8 cases au-dessus). **Room Size** fixe la taille depuis ce coin, (0, 0) : jusqu'aux dernières
-  tuiles. Les côtés et le plafond hors de la salle comptent comme des murs ; sous la dernière
-  rangée, c'est la chute ; les tuiles hors du cadre sont ignorées.
+- **Salle** : le cadre orange. Les côtés et le plafond hors de la salle comptent comme des
+  murs ; sous la dernière rangée, c'est la chute ; la caméra s'arrête au cadre ; les tuiles hors
+  du cadre sont ignorées. Ses limites se règlent avec **Bounds** (groupe « Limites » du nœud
+  Niveau), voir [Les limites du niveau](#les-limites-du-niveau-auto-ou-manuelles).
 - **Départ `P`** : un seul par niveau, le fantôme apparaît sur cette case.
 - **Bougie `C`, ressort `S`, sortie `E`** : posés sur le sol, dans la case juste au-dessus.
 - **Cloche `B`** : la toucher inverse tous les blocs de carillon du niveau (élément
@@ -216,8 +212,34 @@ Ne déplace pas un calque (sa position doit rester (0, 0)) : l'éditeur le signa
 | **Chapter** | Chapitre (musique, carte d'ouverture, écran des chapitres). Un nouveau chapitre s'ajoute à la liste en haut de `levels/level.gd`, et a besoin d'un thème dans `music_themes.gd` et d'une vignette dans `illustrations.gd`. |
 | **Bside** / **Line** | Face B du chapitre, et sa phrase sur la carte d'ouverture. |
 | **Epilogue** / **Colors** | Niveau de l'épilogue, et sa teinte de 0 (noir et blanc) à 1. |
-| **Auto Corner** / **Room Corner** | Coin en haut à gauche de la salle : automatique (tuile la plus en haut à gauche), ou la case choisie. |
-| **Room Size** | Taille de la salle en cases depuis son coin ; (0, 0) : automatique. |
+| **Bounds** | Limites de la salle : **Auto** (autour des tuiles peintes) ou **Manuelles** (le rectangle « Limites »). |
+
+## Les limites du niveau : auto ou manuelles
+
+Le cadre orange est la salle : murs sur les côtés et au plafond, chute sous le bas, bornes de la
+caméra. Le réglage **Bounds** (groupe « Limites » du nœud Niveau) choisit comment il est fait :
+
+- **Auto** (par défaut) : le plus petit rectangle qui contient toutes les tuiles peintes, tous
+  calques confondus. Tu peux agrandir un niveau dans tous les sens, même au-dessus ou à gauche
+  de l'origine du nœud, et le cadre suit tout seul.
+- **Manuelles** : le cadre est un rectangle **Limites** que tu places toi-même. En passant en
+  Manuelles, il est créé tout seul (premier enfant du nœud Niveau), calé sur les limites auto.
+  Sélectionne-le et tire ses poignées dans la vue 2D pour le redimensionner, ou déplace-le
+  entier ; il se cale sur la grille des cases (16 px) et affiche sa taille en cases. On peut
+  aussi taper ses valeurs dans l'Inspecteur (Layout > Transform : Position et Size, en px). Il
+  ne se voit pas en jeu.
+
+En repassant en Auto, le rectangle est seulement caché : revenir en Manuelles le retrouve tel
+quel. Les limites manuelles servent à laisser du vide autour des tuiles (un saut dans le vide à
+gauche, de l'air sous le plafond), ou à couper des tuiles de brouillon qui traînent hors du
+cadre (elles sont ignorées, le triangle jaune le signale).
+
+Si le rectangle a été effacé alors que le niveau est en Manuelles, le triangle jaune le signale
+et le jeu calcule les limites en Auto : repasse en Auto puis en Manuelles pour le recréer.
+
+Astuce : si un clic dans la salle sélectionne le rectangle au lieu d'autre chose, Alt + clic
+passe à l'objet d'en dessous, ou verrouille-le (icône cadenas en haut de la vue 2D) quand il
+est bien placé.
 
 ## Tester un niveau sans repasser par le début
 
