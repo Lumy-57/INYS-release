@@ -48,6 +48,9 @@ func _physics_process(delta: float) -> void:
 	t += delta
 	var space := get_world_2d().direct_space_state
 	var exclude := [player.get_rid()]
+	# Les murs invisibles ne cachent pas : le regard passe au travers (main.gd)
+	for b in get_tree().get_nodes_in_group("mur_invisible"):
+		exclude.append(b.get_rid())
 	seen = false
 	for i in eyes.size():
 		var pos: Vector2 = eyes[i][0]

@@ -2,13 +2,16 @@
 # par caractère de l'ancien format texte). L'ordre doit rester celui de CHARS dans levels/level.gd.
 # Les icônes des mécaniques devenues éléments réglables (levels/elements/) restent dessinées pour
 # ne pas décaler les autres, mais levels/tiles.tres n'en fait plus des tuiles.
+# Écrit aussi, à côté, mur_invisible.png : l'icône du mur invisible (source 2 de tiles.tres), qui
+# ne sert que dans l'éditeur.
 #   python3 tools/make_tiles.py levels/tiles.png
+import os
 import sys
 from PIL import Image, ImageDraw
 
 T = 16
 COLS = 8
-CHARS = "#%=^v<>-" "LOX|12ab" "iMWSB~HR" "PCDEe*Yy" "_()0"
+CHARS = "#%=^v<>-" "LOX|12ab" "iMWSB~HR" "PCDEe*Yy" "_()0p"
 
 img = Image.new("RGBA", (COLS * T, (len(CHARS) + COLS - 1) // COLS * T), (0, 0, 0, 0))
 d = ImageDraw.Draw(img)
@@ -175,5 +178,24 @@ for n, ch in enumerate(CHARS):
         d.ellipse([x + 6, y + 5, x + 9, y + 10], fill=DARK)
         if ch == "y":
             d.rectangle([x + 1, y + 4, x + 14, y + 7], fill=(90, 90, 90, 255))
+    elif ch == "p":  # pont : une planche qu'on traverse par en dessous
+        d.rectangle([x, y, x + 15, y + 3], fill=(150, 120, 80, 255), outline=(210, 180, 130, 255))
+        for k in (3, 12):
+            d.line([x + k, y + 4, x + k, y + 9], fill=(110, 90, 60, 255))
+        d.line([x + 8, y + 13, x + 8, y + 7], fill=(170, 220, 255, 255))
+        d.line([x + 6, y + 9, x + 8, y + 7, x + 10, y + 9], fill=(170, 220, 255, 255))
 
 img.save(sys.argv[1])
+
+
+# Mur invisible : voile bleu pâle hachuré au liseré pointillé, bien visible dans l'éditeur.
+# En jeu, rien n'est dessiné (scripts/main.gd).
+inv = Image.new("RGBA", (T, T), (0, 0, 0, 0))
+d = ImageDraw.Draw(inv)
+d.rectangle([0, 0, T - 1, T - 1], fill=(120, 200, 255, 70))
+for i in range(-T, T, 5):
+    d.line([max(0, i), max(0, -i), min(15, i + 15), min(15, 15 - i)], fill=(150, 215, 255, 150))
+for i in range(0, T, 3):
+    for p in [(i, 0), (i, 15), (0, i), (15, i)]:
+        d.point(p, fill=(200, 240, 255, 255))
+inv.save(os.path.join(os.path.dirname(sys.argv[1]) or ".", "mur_invisible.png"))

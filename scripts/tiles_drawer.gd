@@ -2,6 +2,10 @@
 # Les murs taillés (r roche, t pierre taillée, g givre) arrondissent ou biseautent leurs coins
 # saillants et portent un relief discret, dans les mêmes gris que les murs.
 # Les pentes (scripts/slopes.gd) sont pleines, avec un liseré le long de leur biais.
+#
+# Le dessin est découpé en morceaux de CHUNK × CHUNK cases, un nœud chacun : Godot ne rend que
+# les morceaux à l'écran. D'un seul tenant, un grand niveau (l'Ascension) renvoyait à la carte
+# graphique tous ses murs à chaque image, même ceux très loin de la caméra.
 extends Node2D
 
 const Slopes = preload("res://scripts/slopes.gd")
@@ -13,8 +17,37 @@ var edges: Array = []    # [Vector2i, haut, bas, gauche, droite] exposés
 var shaped: Array = []   # [Vector2i, caractère, haut, bas, gauche, droite] exposés
 var slopes: Array = []   # [Vector2i, caractère]
 var spikes: Array = []   # [Vector2i, char]
+var bridges: Array = []  # [Vector2i premier, longueur en cases] : ponts qu'on traverse par en dessous
 var wall := Color(0.32, 0.32, 0.32)  # teintés dans l'épilogue (palette.gd)
 var rim := Color(0.95, 0.95, 0.95)
+
+const CHUNK := 16  # côté d'un morceau, en cases (un écran fait environ 30 × 17 cases)
+var is_chunk := false
+
+
+# Une fois rempli et posé dans le niveau, le dessinateur répartit ses cases entre des morceaux
+# (des enfants de ce même script) et ne dessine plus rien lui-même
+func _ready() -> void:
+	if is_chunk:
+		return
+	var pieces := {}
+	var lists := {"solids": solids, "edges": edges, "shaped": shaped, "slopes": slopes,
+		"spikes": spikes, "bridges": bridges}
+	for list_name in lists:
+		for item in lists[list_name]:
+			var cell: Vector2i = item if item is Vector2i else item[0]
+			var key := Vector2i(floori(cell.x / float(CHUNK)), floori(cell.y / float(CHUNK)))
+			if not pieces.has(key):
+				var piece: Node2D = get_script().new()
+				piece.is_chunk = true
+				piece.wall = wall
+				piece.rim = rim
+				pieces[key] = piece
+			pieces[key].get(list_name).append(item)
+	for key in pieces:
+		add_child(pieces[key])
+	for list_name in lists:
+		lists[list_name].clear()
 
 
 func _draw() -> void:
@@ -32,6 +65,21 @@ func _draw() -> void:
 		_draw_slope(sl[0], sl[1])
 	for s in spikes:
 		_draw_spikes(Vector2(s[0]) * TILE, s[1])
+	for b in bridges:
+		_draw_bridge(b[0], b[1])
+
+
+# Pont : une planche fine en haut de la case, des joints, et des supports à chaque bout
+func _draw_bridge(first: Vector2i, length: int) -> void:
+	var p := Vector2(first) * TILE
+	var w := float(length * TILE)
+	draw_rect(Rect2(p, Vector2(w, 4)), wall.lightened(0.15))
+	draw_rect(Rect2(p, Vector2(w, 1)), rim)
+	draw_rect(Rect2(p + Vector2(0, 4), Vector2(w, 1)), wall.darkened(0.3))
+	for i in range(1, length):
+		draw_rect(Rect2(p + Vector2(i * TILE, 1), Vector2(1, 3)), wall.darkened(0.25))
+	for x in [p.x + 2.0, p.x + w - 4.0]:
+		draw_rect(Rect2(Vector2(x, p.y + 4), Vector2(2, 5)), wall.darkened(0.15))
 
 
 # Gabarits de grappes de cristaux, dessinés « vers le haut » dans une case

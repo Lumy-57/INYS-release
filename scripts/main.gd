@@ -54,9 +54,29 @@ const UpdateCheck = preload("res://scripts/update_check.gd")
 const AMBIENT := Color(0.09, 0.09, 0.09)
 const RIM := 4.0  # liseré non occultant : les bords des murs captent la lumière
 # Cases pleines : mur, vitre, et murs taillés (r roche, t pierre taillée, g givre)
-const SOLID_CHARS := ["#", "=", "r", "t", "g"]
+const SOLID_CHARS := ["#", "=", "r", "t", "g", "I"]
+# Ceux qu'on voit : le mur invisible I arrête le fantôme mais n'est ni dessiné ni ombré
+const SEEN_SOLID_CHARS := ["#", "=", "r", "t", "g"]
 
 var level_index := 0
+# Mode Ascension : les niveaux de levels/ascension/, la physique du saut chargé (Player.cs), pas de
+# mort en tombant (les niveaux ont un fond) ; level_index compte alors dans LevelData.ASCENT
+var ascent := false
+# Niveau lancé depuis l'éditeur (F6 sur sa scène, voir levels/level.gd) : pas de records
+var testing := false
+# Rechargement à chaud (jeu lancé depuis l'éditeur) : la scène du niveau en cours et sa date
+# de modification ; sauvegarder la scène dans l'éditeur reconstruit le niveau sans s'arrêter
+const HOT_RELOAD_EVERY := 0.4
+var hot_path := ""
+var hot_time := 0
+var hot_wait := 0.0
+var falls := 0  # grandes chutes du niveau en cours (mode Ascension)
+const BIG_FALL := 6 * TILE
+# Le fantôme qui s'endort (ghost_visual.gd) : à partir de SLEEP_ZOOM_AT s d'immobilité,
+# la caméra s'approche doucement de lui, jusqu'à SLEEP_ZOOM ; elle recule vite au réveil
+const SLEEP_ZOOM_AT := 35
+const SLEEP_ZOOM := 4.0
+const SLEEP_ZOOM_TIME := 20.0
 var world: Node2D
 var level_root: Node2D
 var chapter_intro: CanvasLayer
@@ -83,6 +103,13 @@ var reflection_respawn := Vector2.ZERO
 var arrived := {}         # fantômes déjà entrés dans une sortie
 var since_respawn := 0.0  # la caméra se recale après une réapparition
 var cam_follow: Node2D    # milieu des deux fantômes, suivi par la caméra
+var ascent_screen := Vector2i(-1, -1)  # Ascension : écran fixe où se trouve le fantôme
+var ascent_screens := []  # Ascension : écrans posés à la main (Rect2, nœuds Ecran du niveau)
+var ascent_auto_zoom := 0.8  # Ascension sans écrans posés : recul du découpage automatique
+var ascent_zoom := 0.8  # zoom de l'écran actuel
+# Ascension : éléments animés ou éclairés, avec la zone qu'ils occupent. Seuls ceux près de
+# l'écran actuel restent visibles : les autres ne se redessinent plus et leur lumière s'éteint.
+var ascent_cullables: Array = []  # [CanvasItem, Rect2]
 var deaths := 0
 var elapsed := 0.0
 var shake := 0.0
@@ -176,7 +203,19 @@ func _ready() -> void:
 		sfx.play("jump", 0.1))
 	player.connect("Landed", func():
 		fx.on_landed(player)
-		sfx.play("land", 0.15))
+		sfx.play("land", 0.15)
+		# Ascension : une grande chute se sent et se compte
+		if ascent and player.LastDrop > BIG_FALL:
+			falls += 1
+			add_shake(minf(6.0, 2.0 + player.LastDrop / 64.0))
+			# La poussière gicle de chaque côté, plus fort quand la chute est haute
+			_burst(player.global_position + Vector2(0, 7), int(10 + 30 * player.Splat), 0.35 + 0.35 * player.Splat)
+			Settings.rumble(0.5, 0.3, 0.15)
+			sfx.play("death", 0.1))
+	player.connect("Bonked", func():
+		add_shake(1.5)
+		Settings.rumble(0.3, 0.0, 0.06)
+		sfx.play("land", 0.1))
 
 	# Après le joueur : les statistiques écoutent ses signaux
 	stats = Stats.new()
@@ -230,6 +269,8 @@ func _ready() -> void:
 		title_menu.update_found())
 	add_child(update_check)
 	create_tween().tween_property(fade, "color:a", 0.0, 0.8)
+	if LevelScene.test_path != "":
+		_start_test.call_deferred()
 
 
 func _build_hud() -> void:
@@ -340,15 +381,22 @@ func _load_level(index: int) -> void:
 	sparks.clear()
 	sparks_taken.clear()
 	secret_taken = false
-	var found_sparks := save.found_sparks(index)
+	var found_sparks := [] if ascent else save.found_sparks(index)
 	level_time = 0.0
 	level_deaths = 0
+	falls = 0
+	player.Ascent = ascent
 
-	var data: Dictionary = LevelData.LEVELS[index]
-	var colors := Palette.strength(index)
+	var data: Dictionary = _level_data(index)
+	hot_path = _level_path(index) if OS.has_feature("editor") else ""
+	hot_time = FileAccess.get_modified_time(hot_path) if hot_path != "" else 0
+	ascent_screens = data.get("screens", [])
+	ascent_auto_zoom = data.get("screen_zoom", 0.8)
+	ascent_zoom = ascent_auto_zoom
+	var colors := 0.0 if ascent else Palette.strength(index)
 	# Une case peut porter plusieurs éléments (un par calque de la scène) : grid[y][x] est la chaîne
 	# de leurs caractères, "" pour une case vide
-	var grid := LevelData.grid(index)
+	var grid := LevelData.grid_of(data)
 	var h := grid.size()
 	var w: int = grid[0].size() if h > 0 else 0
 	room_size = Vector2(w, h) * TILE
@@ -359,11 +407,18 @@ func _load_level(index: int) -> void:
 		if y >= h:
 			return false
 		return _has_any(grid[y][x], SOLID_CHARS)
+	# Pour le dessin, un mur invisible compte comme du vide : les murs voisins gardent leur liseré
+	var seen_solid := func(x: int, y: int) -> bool:
+		if x < 0 or x >= w or y < 0 or y >= h:
+			return is_solid.call(x, y)
+		return _has_any(grid[y][x], SEEN_SOLID_CHARS)
+	var is_invisible := func(x: int, y: int) -> bool:
+		return is_solid.call(x, y) and not seen_solid.call(x, y)
 
 	# Pour le dessin, les fausses parois (et la sortie secrète qu'elles cachent) comptent comme
 	# des murs : aucun liseré ne les trahit
 	var looks_solid := func(x: int, y: int) -> bool:
-		return is_solid.call(x, y) or (x >= 0 and x < w and y >= 0 and y < h and _has_any(grid[y][x], ["%", "e"]))
+		return seen_solid.call(x, y) or (x >= 0 and x < w and y >= 0 and y < h and _has_any(grid[y][x], ["%", "e"]))
 	# Un voisin cache le bord d'un mur s'il est plein, ou si c'est une pente pleine de ce côté
 	# (side : le côté du voisin tourné vers le mur, t b l r)
 	var covers := func(x: int, y: int, side: String) -> bool:
@@ -383,6 +438,7 @@ func _load_level(index: int) -> void:
 	var reflect_start := Vector2.INF
 	var glass_cells := []
 	var hidden_cells := []
+	var bridge_cells := {}
 	var fake := FakeWall.new()
 	var body := StaticBody2D.new()
 	level_root.add_child(body)
@@ -394,16 +450,24 @@ func _load_level(index: int) -> void:
 	level_root.add_child(ice_body)
 	var is_ice := func(x: int, y: int) -> bool:
 		return x >= 0 and x < w and y >= 0 and y < h and "g" in grid[y][x]
+	# Les murs invisibles aussi ont leur corps, que les regards des yeux traversent (watchers.gd) :
+	# sinon le bord de leur regard trahirait le mur
+	var hidden_body := StaticBody2D.new()
+	hidden_body.add_to_group("mur_invisible")
+	level_root.add_child(hidden_body)
+	# 0 : mur, 1 : givre, 2 : mur invisible
+	var body_kind := func(x: int, y: int) -> int:
+		return 2 if is_invisible.call(x, y) else (1 if is_ice.call(x, y) else 0)
 
-	# Collision : rectangles fusionnés, le givre à part
+	# Collision : rectangles fusionnés, le givre et les murs invisibles à part
 	var used := {}
 	for y in h:
 		for x in w:
 			if not is_solid.call(x, y) or used.has(Vector2i(x, y)):
 				continue
-			var ice: bool = is_ice.call(x, y)
+			var kind: int = body_kind.call(x, y)
 			var same := func(cx: int, cy: int) -> bool:
-				return is_solid.call(cx, cy) and is_ice.call(cx, cy) == ice and not used.has(Vector2i(cx, cy))
+				return is_solid.call(cx, cy) and body_kind.call(cx, cy) == kind and not used.has(Vector2i(cx, cy))
 			var rw := 1
 			while x + rw < w and same.call(x + rw, y):
 				rw += 1
@@ -424,11 +488,12 @@ func _load_level(index: int) -> void:
 			rect.size = Vector2(rw, rh) * TILE
 			cs.shape = rect
 			cs.position = Vector2(x, y) * TILE + rect.size * 0.5
-			(ice_body if ice else body).add_child(cs)
+			[body, ice_body, hidden_body][kind].add_child(cs)
 
 	# Rendu, ombres et entités
 	var occluders := Node2D.new()
 	level_root.add_child(occluders)
+	var occ_rects := {}  # case de bord de mur -> son ombre, fusionnées après la boucle
 	for y in h:
 		for x in w:
 			var here: String = grid[y][x]
@@ -444,10 +509,10 @@ func _load_level(index: int) -> void:
 			for c in here:
 				match c:
 					"#", "r", "t", "g":
-						var up: bool = not is_solid.call(x, y - 1)
-						var down: bool = not is_solid.call(x, y + 1)
-						var left: bool = not is_solid.call(x - 1, y)
-						var right: bool = not is_solid.call(x + 1, y)
+						var up: bool = not seen_solid.call(x, y - 1)
+						var down: bool = not seen_solid.call(x, y + 1)
+						var left: bool = not seen_solid.call(x - 1, y)
+						var right: bool = not seen_solid.call(x + 1, y)
 						var rims := [cell, not covers.call(x, y - 1, "b"), not covers.call(x, y + 1, "t"),
 							not covers.call(x - 1, y, "r"), not covers.call(x + 1, y, "l")]
 						if c == "#":
@@ -459,11 +524,7 @@ func _load_level(index: int) -> void:
 						if up or down or left or right:
 							var r := Rect2(base, Vector2(TILE, TILE))
 							r = r.grow_individual(-RIM if left else 0.0, -RIM if up else 0.0, -RIM if right else 0.0, -RIM if down else 0.0)
-							var occ := LightOccluder2D.new()
-							var poly := OccluderPolygon2D.new()
-							poly.polygon = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
-							occ.occluder = poly
-							occluders.add_child(occ)
+							occ_rects[cell] = r
 					"j", "k", "u", "n", "c", "d", "f", "h", "l", "m", "o", "s":
 						# Pente : collision en biais, ombre un peu en retrait comme les murs
 						drawer.slopes.append([cell, c])
@@ -488,6 +549,8 @@ func _load_level(index: int) -> void:
 						glass_cells.append(cell)
 					"i":
 						hidden_cells.append(cell)
+					"p":
+						bridge_cells[cell] = true
 					"P":
 						respawn_point = base + Vector2(8, 16 - 7)
 					"C":
@@ -520,6 +583,8 @@ func _load_level(index: int) -> void:
 						sp.collected.connect(_on_spark)
 						level_root.add_child(sp)
 						sparks.append(sp)
+	_add_wall_occluders(occ_rects, occluders)
+	_add_bridges(bridge_cells, drawer)
 	level_root.add_child(drawer)
 	level_root.move_child(drawer, 0)
 	var has_fake := not fake.cells.is_empty()
@@ -558,8 +623,10 @@ func _load_level(index: int) -> void:
 	player.Light.color = Palette.light(colors)
 	# Chaque chapitre a son thème ; l'énergie monte au fil du jeu et au fil du chapitre
 	music.set_chapter(data.get("chapter", ""))
-	var in_chapter := _chapter_progress(index)
-	if LevelData.is_epilogue(index):
+	var in_chapter := 0.0 if ascent else _chapter_progress(index)
+	if ascent:
+		music.set_intensity(0.5 + 0.5 * float(index) / maxf(1.0, LevelData.ASCENT.size() - 1.0))
+	elif LevelData.is_epilogue(index):
 		music.set_intensity(0.1 + 0.3 * in_chapter)
 	elif LevelData.is_bside(index):
 		music.set_intensity(1.0)  # face B : la musique au plus fort
@@ -572,10 +639,23 @@ func _load_level(index: int) -> void:
 	camera.limit_top = 0
 	camera.limit_right = int(room_size.x)
 	camera.limit_bottom = int(room_size.y)
+	camera.zoom = Vector2.ONE * _base_zoom()
+	# Ascension : l'écran peut être plus large que la salle (la caméra se centre dessus) ; avec des
+	# écrans posés à la main, la caméra montre exactement ce qu'ils disent, sans bornes
+	if ascent:
+		camera.limit_left = -100000
+		camera.limit_right = 100000
+		if not ascent_screens.is_empty():
+			camera.limit_top = -100000
+			camera.limit_bottom = 100000
 	player.Respawn(respawn_point)
+	if ascent:
+		_collect_cullables()
+		ascent_screen = Vector2i(-1, -1)  # le nouveau niveau choisit son écran (et ses éléments visibles)
+		_ascent_screen_update()
 	camera.reset_smoothing()
 	hint_orb.set_hints(hints)
-	if not on_title and not LevelData.is_bside(index):
+	if not on_title and not ascent and not LevelData.is_bside(index):
 		save.set_last_level(index)
 
 	title_label.text = _level_label(index)
@@ -587,11 +667,79 @@ func _load_level(index: int) -> void:
 	tw.tween_property(title_label, "modulate:a", 0.0, 0.8)
 
 
+# Ombres des murs : une case de bord donnait un occulteur ; les cases voisines qui se touchent
+# bord à bord sont réunies en un seul rectangle (d'abord en rangées, puis les rangées de même
+# largeur empilées). Même ombre à l'écran, mais des dizaines de fois moins d'occulteurs que la
+# lumière du fantôme doit passer en revue à chaque image.
+func _add_wall_occluders(rects: Dictionary, parent: Node2D) -> void:
+	var cells := rects.keys()
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y or (a.y == b.y and a.x < b.x))
+	var runs: Array[Rect2] = []
+	for cell in cells:
+		var r: Rect2 = rects[cell]
+		if not runs.is_empty():
+			var last := runs[runs.size() - 1]
+			if is_equal_approx(last.end.x, r.position.x) and is_equal_approx(last.position.y, r.position.y) \
+					and is_equal_approx(last.end.y, r.end.y):
+				runs[runs.size() - 1] = last.merge(r)
+				continue
+		runs.append(r)
+	# Empilement : un rectangle qui commence pile où finit un autre de mêmes bords gauche/droite
+	var open := {}  # Vector3(gauche, droite, bas) -> indice dans merged
+	var merged: Array[Rect2] = []
+	for r in runs:
+		var key := Vector3(r.position.x, r.end.x, r.position.y)
+		if open.has(key):
+			var i: int = open[key]
+			open.erase(key)
+			merged[i] = merged[i].merge(r)
+			open[Vector3(r.position.x, r.end.x, r.end.y)] = i
+		else:
+			merged.append(r)
+			open[Vector3(r.position.x, r.end.x, r.end.y)] = merged.size() - 1
+	for r in merged:
+		var occ := LightOccluder2D.new()
+		var poly := OccluderPolygon2D.new()
+		poly.polygon = PackedVector2Array([r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)])
+		occ.occluder = poly
+		parent.add_child(occ)
+
+
+# Ponts (tuile p) : une planche par suite de cases, qui porte le fantôme par-dessus et le laisse
+# passer par en dessous (collision à sens unique), sans faire d'ombre
+func _add_bridges(cells: Dictionary, drawer) -> void:
+	if cells.is_empty():
+		return
+	var body := StaticBody2D.new()
+	level_root.add_child(body)
+	for cell in cells:
+		if cells.has(cell - Vector2i(1, 0)):
+			continue
+		var length := 1
+		while cells.has(cell + Vector2i(length, 0)):
+			length += 1
+		var cs := CollisionShape2D.new()
+		var rect := RectangleShape2D.new()
+		rect.size = Vector2(length * TILE, 4)
+		cs.shape = rect
+		cs.one_way_collision = true
+		cs.position = Vector2(cell) * TILE + Vector2(length * TILE * 0.5, 2)
+		body.add_child(cs)
+		drawer.bridges.append([cell, length])
+
+
 # « 12 · Clocher », ou « Face B · … » pour une face B
 func _level_label(index: int) -> String:
+	if ascent:
+		return "Ascension %d · %s" % [index + 1, LevelData.ASCENT[index]["name"]]
 	if LevelData.is_bside(index):
 		return "Face B · %s" % LevelData.LEVELS[index]["name"]
 	return "%d · %s" % [index + 1, LevelData.LEVELS[index]["name"]]
+
+
+# Le niveau n° index de la liste en cours : l'histoire, ou l'Ascension
+func _level_data(index: int) -> Dictionary:
+	return LevelData.ASCENT[index] if ascent else LevelData.LEVELS[index]
 
 
 # Les éléments réglables posés dans la scène du niveau (levels/elements/) : chacun arrive en
@@ -675,6 +823,7 @@ func _add_elements(elements: Array, bell_cells: Array) -> Node2D:
 				mv.Pause = e["pause"]
 				mv.StartAt = e["start"]
 				mv.Trigger = e.get("trigger", 0)
+				mv.Propel = e.get("propel", 150.0)
 				mv.Player = player
 				level_root.add_child(mv)
 				rails.append_array(_rail_points(rect, e["course"]))
@@ -811,10 +960,14 @@ func _add_reflection(start: Vector2, glass_cells: Array) -> void:
 	if cam_follow == null:
 		cam_follow = Node2D.new()
 		world.add_child(cam_follow)
+	# Ascension : écrans fixes, la caméra saute d'un coup à l'écran suivant (pas de lissage)
+	camera.position_smoothing_enabled = not ascent
 	if start == Vector2.INF:
-		if camera.get_parent() != player:
-			camera.reparent(player, false)
+		var anchor: Node2D = cam_follow if ascent else player
+		if camera.get_parent() != anchor:
+			camera.reparent(anchor, false)
 			camera.position = Vector2.ZERO
+		ascent_screen = Vector2i(-1, -1)
 		return
 	reflection = PlayerScript.new()
 	reflection.Mirror = true
@@ -991,11 +1144,14 @@ func _on_exit(portal, body) -> void:
 	busy = true
 	sfx.play("exit", 0.0)
 	player.set_physics_process(false)
+	if ascent:
+		_ascent_exit()
+		return
 	# Avec l'assistance, on garde les étincelles mais pas les records
 	var record := false
 	var previous_best: float = save.best_level_time(level_index)
 	var looks_before := Looks.unlocked_ids(save, stats).size()
-	if not Settings.assisted():
+	if not Settings.assisted() and not testing:
 		record = save.record_level(level_index, level_time, level_deaths)
 	# Première étincelle trouvée dans ce niveau : un fragment du journal se révèle
 	var new_fragment := not sparks_taken.is_empty() and save.found_sparks(level_index).is_empty()
@@ -1049,6 +1205,40 @@ func _on_exit(portal, body) -> void:
 		busy = false
 	else:
 		_show_end()
+
+
+# Sortie d'un niveau de l'Ascension : temps et chutes, puis le suivant, ou l'écran titre au bout
+func _ascent_exit() -> void:
+	var lvl_name: String = LevelData.ASCENT[level_index]["name"]
+	var previous_best: float = save.best_ascent_time(lvl_name)
+	var record := false
+	if not Settings.assisted() and not testing:
+		record = save.record_ascent(lvl_name, level_time, falls)
+	stats.level_finished()
+	await fx.iris_close(player)
+	var card := "%s\n\n%s   ·   %s" % [_level_label(level_index), _format_time(level_time), _falls_text(falls)]
+	if previous_best >= 0.0 and not Settings.assisted():
+		var gap := level_time - previous_best
+		card += "\n%s%s s par rapport au record" % ["−" if gap < 0.0 else "+", ("%.2f" % absf(gap)).replace(".", ",")]
+	if record:
+		card += "\n\nrecord !"
+	fx.show_card(card)
+	await get_tree().create_timer(1.6, false).timeout
+	fx.hide_card()
+	if level_index + 1 < LevelData.ASCENT.size():
+		_load_level(level_index + 1)
+		player.set_physics_process(true)
+		fx.iris_open(player)
+		busy = false
+	else:
+		_back_to_title()
+		fx.iris_open(player)
+
+
+static func _falls_text(n: int) -> String:
+	if n == 0:
+		return "aucune chute"
+	return "%d chute%s" % [n, "s" if n > 1 else ""]
 
 
 func _show_end() -> void:
@@ -1202,12 +1392,95 @@ func _on_title_start(level: int, from_start: bool) -> void:
 	player.set_physics_process(true)
 	_load_level(level)
 	# Ouverture de chapitre (ou de face B) : le fantôme et le chrono attendent la fin de la carte
-	if ChapterIntro.starts_chapter(level) or LevelData.is_bside(level):
+	if not ascent and (ChapterIntro.starts_chapter(level) or LevelData.is_bside(level)):
 		busy = true
 		player.set_physics_process(false)
 		await chapter_intro.play(level)
 		player.set_physics_process(true)
 		busy = false
+
+
+# Chemin de la scène d'un niveau (res://levels/…tscn), dans sa liste
+func _level_path(index: int) -> String:
+	var list: Resource = LevelData.ASCENT_LIST if ascent else LevelData.LIST
+	return list.levels[index].resource_path if index < list.levels.size() else ""
+
+
+# Jeu lancé depuis l'éditeur : quand la scène du niveau en cours est sauvegardée (Ctrl+S), on la
+# relit et on reconstruit le niveau, en gardant le fantôme où il est, avec son élan, et le chrono
+func _hot_reload_check(delta: float) -> void:
+	if hot_path == "" or busy or finished or paused or on_title:
+		return
+	hot_wait -= delta
+	if hot_wait > 0.0:
+		return
+	hot_wait = HOT_RELOAD_EVERY
+	var t := FileAccess.get_modified_time(hot_path)
+	if t == hot_time:
+		return
+	hot_time = t
+	var scene := ResourceLoader.load(hot_path, "", ResourceLoader.CACHE_MODE_REPLACE) as PackedScene
+	if scene == null:
+		return
+	var level = scene.instantiate()
+	var data: Dictionary = level.to_data()
+	level.free()
+	var levels: Array = LevelData.ASCENT if ascent else LevelData.LEVELS
+	levels[level_index] = data
+	var pos: Vector2 = player.global_position
+	var vel: Vector2 = player.velocity
+	var was_dead: bool = player.Dead
+	var keep_respawn := respawn_point
+	var keep := [level_time, elapsed, falls, deaths, level_deaths]
+	_load_level(level_index)
+	level_time = keep[0]
+	elapsed = keep[1]
+	falls = keep[2]
+	deaths = keep[3]
+	level_deaths = keep[4]
+	respawn_point = keep_respawn
+	if not was_dead:
+		player.Respawn(pos)
+		player.velocity = vel
+	if ascent:
+		_ascent_screen_update()
+	camera.reset_smoothing()
+	print("Niveau rechargé : ", hot_path)
+
+
+# Scène de niveau lancée seule depuis l'éditeur (F6) : on saute l'écran titre et on joue ce
+# niveau tout de suite, depuis le nœud « DepartTest » s'il y en a un
+func _start_test() -> void:
+	var path := LevelScene.test_path
+	var start := LevelScene.test_start
+	LevelScene.test_path = ""
+	LevelScene.test_start = Vector2.INF
+	var index := -1
+	var in_ascent := false
+	for list in [LevelData.LIST, LevelData.ASCENT_LIST]:
+		for i in list.levels.size():
+			if list.levels[i].resource_path == path:
+				index = i
+				in_ascent = list == LevelData.ASCENT_LIST
+	if index < 0:
+		push_warning("%s n'est dans aucune liste de niveaux (levels/list.tres ou levels/ascension/list.tres)" % path)
+		return
+	testing = true
+	title_menu.active = false
+	ascent = in_ascent
+	_on_title_start(index, false)
+	if start != Vector2.INF:
+		respawn_point = start
+		player.Respawn(respawn_point)
+		if ascent:
+			_ascent_screen_update()
+		camera.reset_smoothing()
+
+
+# Écran titre > Ascension : le mode rageant, depuis son premier niveau
+func start_ascent() -> void:
+	ascent = true
+	_on_title_start(0, false)
 
 
 func _start_epilogue() -> void:
@@ -1240,12 +1513,11 @@ func _toggle_pause() -> void:
 
 
 func _draw_menu() -> void:
-	var lvl: Dictionary = LevelData.LEVELS[menu_level]
 	var items := [
 		"Reprendre",
 		"Retour à la bougie",
 		"Recommencer le niveau",
-		"<  %s  >" % ("Niveau " + _level_label(menu_level) if not LevelData.is_bside(menu_level) else _level_label(menu_level)),
+		"<  %s  >" % ("Niveau " + _level_label(menu_level) if not ascent and not LevelData.is_bside(menu_level) else _level_label(menu_level)),
 		"Options",
 		"Écran titre",
 		"Quitter le jeu",
@@ -1261,6 +1533,14 @@ func _draw_menu() -> void:
 
 # Record et étincelles d'un niveau, pour le choix du niveau
 func _level_info(index: int) -> String:
+	if ascent:
+		var lvl_name: String = LevelData.ASCENT[index]["name"]
+		var best_time := save.best_ascent_time(lvl_name)
+		var info := "record %s" % (_format_time(best_time) if best_time >= 0.0 else "—")
+		var best_falls := save.best_ascent_falls(lvl_name)
+		if best_falls >= 0:
+			info += "   ·   au mieux %s" % _falls_text(best_falls)
+		return info
 	var best := save.best_level_time(index)
 	var info := "record %s" % (_format_time(best) if best >= 0.0 else "—")
 	var total := LevelData.count(index, "*")
@@ -1271,6 +1551,7 @@ func _level_info(index: int) -> String:
 
 # Depuis la pause : on abandonne la partie en cours, « Continuer » reprendra à ce niveau
 func _back_to_title() -> void:
+	testing = false
 	busy = false
 	finished = false
 	deaths = 0
@@ -1279,7 +1560,12 @@ func _back_to_title() -> void:
 	run_valid = true
 	run_assisted = false
 	_show_title()
-	_load_level(level_index)
+	if ascent:
+		# Derrière le titre, on retrouve le niveau de l'histoire où l'on en était
+		ascent = false
+		_load_level(save.last_level())
+	else:
+		_load_level(level_index)
 
 
 # Touche « Retour à la bougie » ou menu pause : compte comme une mort, et ramène
@@ -1306,9 +1592,9 @@ func _menu_input() -> void:
 	elif Input.is_action_just_pressed("down"):
 		menu_index = posmod(menu_index + 1, 7)
 	elif menu_index == 3 and Input.is_action_just_pressed("left"):
-		menu_level = posmod(menu_level - 1, save.playable_levels())
+		menu_level = posmod(menu_level - 1, _menu_levels())
 	elif menu_index == 3 and Input.is_action_just_pressed("right"):
-		menu_level = posmod(menu_level + 1, save.playable_levels())
+		menu_level = posmod(menu_level + 1, _menu_levels())
 	elif Input.is_action_just_pressed("jump") or Input.is_action_just_pressed("dash"):
 		match menu_index:
 			0:
@@ -1336,6 +1622,107 @@ func _menu_input() -> void:
 				get_tree().quit()
 		return
 	_draw_menu()
+
+
+# Ascension : le niveau est découpé en écrans fixes, comptés depuis le bas. Dès que le fantôme
+# franchit le haut (ou le bas, en tombant) de l'écran, on passe d'un coup au suivant.
+# Avec des écrans posés à la main (nœuds Ecran), c'est celui qui contient le fantôme ; on garde
+# l'écran actuel tant qu'il y est encore (les écrans peuvent se chevaucher).
+func _ascent_screen_update() -> void:
+	var p: Vector2 = player.global_position
+	var screen := ascent_screen
+	var center := Vector2.ZERO
+	var zoom := ascent_auto_zoom
+	if ascent_screens.is_empty():
+		var size := VIEW_HALF * 2.0 / ascent_auto_zoom
+		screen = Vector2i(floori(p.x / size.x), floori((room_size.y - p.y) / size.y))
+		center = Vector2((screen.x + 0.5) * size.x, room_size.y - (screen.y + 0.5) * size.y)
+		# Salle moins large qu'un écran : on la centre
+		if room_size.x <= size.x:
+			screen.x = 0
+			center.x = room_size.x * 0.5
+	else:
+		var i := screen.x if screen.y == -2 else -1
+		if i < 0 or i >= ascent_screens.size() or not ascent_screens[i].has_point(p):
+			# Le premier écran qui contient le fantôme, sinon le plus proche
+			var best := INF
+			for j in ascent_screens.size():
+				var other: Rect2 = ascent_screens[j]
+				var d := 0.0 if other.has_point(p) else (p.clamp(other.position, other.end) - p).length()
+				if d < best:
+					best = d
+					i = j
+		screen = Vector2i(i, -2)
+		var r: Rect2 = ascent_screens[i]
+		center = r.get_center()
+		zoom = minf(VIEW_HALF.x * 2.0 / r.size.x, VIEW_HALF.y * 2.0 / r.size.y)
+	if screen != ascent_screen:
+		ascent_screen = screen
+		ascent_zoom = zoom
+		camera.zoom = Vector2.ONE * zoom
+		camera.reset_smoothing()
+		var half := VIEW_HALF / zoom
+		_ascent_cull(Rect2(center - half, half * 2.0))
+	# Fantôme endormi : en zoomant, la caméra glisse de l'écran vers lui
+	var k := clampf((camera.zoom.x - ascent_zoom) / (SLEEP_ZOOM - ascent_zoom), 0.0, 1.0)
+	cam_follow.global_position = center.lerp(p, k)
+
+
+# Les éléments qu'on peut cacher hors de l'écran : ceux qui ne bougent pas d'eux-mêmes (les
+# plateformes, clés, ombres qui poursuivent, ténèbres qui montent restent toujours affichés)
+func _collect_cullables() -> void:
+	ascent_cullables.clear()
+	for child in level_root.get_children():
+		var s: Script = child.get_script()
+		var area := Rect2()
+		if s == Checkpoint or s == Crystal or s == Spark or s == ExitPortal or s == Spring:
+			area = Rect2(child.position - Vector2(24, 40), Vector2(48, 56))
+			if s == ExitPortal and child.flat:
+				area = Rect2(child.position - Vector2(child.length + 16, 24), Vector2(child.length + 32, 48))
+		elif s == CrumbleBlock or s == Door:
+			area = child.Rect
+		elif s == Updraft or s == ZeroGravity:
+			area = child.rect
+		else:
+			continue
+		ascent_cullables.append([child, area])
+
+
+# Montre les éléments qui touchent l'écran (avec une marge pour la lueur de leur lumière), cache
+# les autres : un nœud caché ne se redessine plus à chaque image
+func _ascent_cull(view: Rect2) -> void:
+	var near := view.grow(160.0)
+	for entry in ascent_cullables:
+		var node: CanvasItem = entry[0]
+		if is_instance_valid(node):
+			node.visible = near.intersects(entry[1])
+
+
+# La caméra s'approche du fantôme endormi (pas en Miroir : elle y suit les deux fantômes)
+func _sleep_zoom(delta: float) -> void:
+	var idle: float = player.Visual.get("idle")
+	var base := _base_zoom()
+	var target := base
+	if not reflection and idle > SLEEP_ZOOM_AT:
+		var k := clampf((idle - SLEEP_ZOOM_AT) / SLEEP_ZOOM_TIME, 0.0, 1.0)
+		target = lerpf(base, SLEEP_ZOOM, k * k * (3.0 - 2.0 * k))
+	var z := camera.zoom.x
+	# On s'approche au rythme du sommeil ; au réveil, la caméra recule d'un coup
+	z = target if target > z else lerpf(z, target, 1.0 - exp(-8.0 * delta))
+	camera.zoom = Vector2(z, z)
+	# Pendant le zoom, les textes s'effacent (chrono, nom du niveau, bulle de l'orbe) : il ne reste
+	# que le fantôme qui dort
+	var shown := clampf(1.0 - (z - base) / 0.3, 0.0, 1.0)
+	for label in [hud_label, title_label, hint_orb.bubble]:
+		label.self_modulate.a = shown
+
+
+func _base_zoom() -> float:
+	return ascent_zoom if ascent else 1.0
+
+
+func _menu_levels() -> int:
+	return LevelData.ASCENT.size() if ascent else save.playable_levels()
 
 
 func _process(delta: float) -> void:
@@ -1372,7 +1759,10 @@ func _process(delta: float) -> void:
 		elapsed += delta / Engine.time_scale
 		level_time += delta / Engine.time_scale
 	hud_label.visible = Settings.show_timer
-	hud_label.text = "Morts : %d    %s" % [deaths, _format_time(elapsed)]
+	if ascent:
+		hud_label.text = "Chutes : %d    %s" % [falls, _format_time(level_time)]
+	else:
+		hud_label.text = "Morts : %d    %s" % [deaths, _format_time(elapsed)]
 	if Settings.assisted():
 		run_assisted = true
 		hud_label.text += "    assistance"
@@ -1400,5 +1790,9 @@ func _process(delta: float) -> void:
 	if shake < 0.25:
 		shake = 0.0
 	camera.offset = Vector2(randf_range(-shake, shake), randf_range(-shake, shake))
+	_sleep_zoom(delta)
+	_hot_reload_check(delta)
+	if ascent and camera.get_parent() == cam_follow:
+		_ascent_screen_update()
 	if Settings.shake:
 		camera.offset += fx.kick

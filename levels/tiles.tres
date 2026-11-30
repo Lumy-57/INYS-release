@@ -2,6 +2,7 @@
 
 [ext_resource type="Texture2D" uid="uid://cljqe4l1ekq2q" path="res://levels/tiles.png" id="1_psjq4"]
 [ext_resource type="Texture2D" uid="uid://6gn1awjb1jfa" path="res://levels/murs.png" id="murs_png"]
+[ext_resource type="Texture2D" path="res://levels/mur_invisible.png" id="mur_invisible_png"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_nvfl4"]
 texture = ExtResource("1_psjq4")
@@ -21,6 +22,7 @@ texture = ExtResource("1_psjq4")
 3:3/0 = 0
 4:3/0 = 0
 5:3/0 = 0
+4:4/0 = 0
 
 [sub_resource type="TileSetAtlasSource" id="Murs"]
 texture = ExtResource("murs_png")
@@ -277,6 +279,11 @@ texture = ExtResource("murs_png")
 10:3/0 = 0
 11:3/0 = 0
 
+[sub_resource type="TileSetAtlasSource" id="MurInvisible"]
+resource_name = "Mur invisible"
+texture = ExtResource("mur_invisible_png")
+0:0/0 = 0
+
 [resource]
 terrain_set_0/mode = 2
 terrain_set_0/terrain_0/name = "Roche"
@@ -287,3 +294,4 @@ terrain_set_0/terrain_2/name = "Givre"
 terrain_set_0/terrain_2/color = Color(0.95, 0.95, 0.95, 1)
 sources/0 = SubResource("TileSetAtlasSource_nvfl4")
 sources/1 = SubResource("Murs")
+sources/2 = SubResource("MurInvisible")
