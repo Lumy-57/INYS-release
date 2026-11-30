@@ -36,7 +36,10 @@ const INVISIBLE := "I"
 		update_configuration_warnings()
 ## Chapitre du niveau (musique, carte d'ouverture, écran des chapitres). Un nouveau chapitre
 ## s'ajoute à cette liste dans levels/level.gd.
-@export_enum("Le Seuil", "Lumière et ombre", "Profondeurs", "Clocher", "Carillon", "Horloge", "Dernière lueur", "Poursuite", "Regards", "Miroir", "Compagnie", "Le matin") var chapter := "Le Seuil"
+@export_enum("Le Seuil", "Lumière et ombre", "Profondeurs", "Clocher", "Carillon", "Horloge", "Dernière lueur", "Poursuite", "Regards", "Miroir", "Compagnie", "Le matin") var chapter := "Le Seuil":
+	set(v):
+		chapter = v
+		_preview_changed()
 ## Face B du chapitre : ouverte par sa sortie secrète, rangée après l'épilogue dans la liste
 @export var bside := false
 ## Face B : la phrase de sa carte d'ouverture
@@ -44,7 +47,10 @@ const INVISIBLE := "I"
 ## Niveau de l'épilogue (après la vraie fin)
 @export var epilogue := false
 ## Teinte de l'épilogue, de 0 (noir et blanc) à 1 (couleurs)
-@export_range(0.0, 1.0, 0.05) var colors := 0.0
+@export_range(0.0, 1.0, 0.05) var colors := 0.0:
+	set(v):
+		colors = v
+		_preview_changed()
 @export_group("Limites")
 ## Limites de la salle (cadre orange) : la caméra s'y arrête et sous le bas c'est la chute.
 ## Auto : le plus petit rectangle qui contient toutes les tuiles peintes. Manuelles : le
@@ -64,7 +70,21 @@ const INVISIBLE := "I"
 @export_range(0.4, 1.5, 0.05) var screen_zoom := 0.8:
 	set(v):
 		screen_zoom = v
-		queue_redraw()
+		_redraw()
+@export_group("Aperçu")
+## Vue de l'éditeur seulement, rien ne change en jeu. Tuiles : les icônes de la palette.
+## Jeu : murs, cristaux, pentes et ponts dessinés comme en jeu, sur le fond du chapitre (les autres
+## tuiles gardent leur icône par-dessus). Jeu dans le noir : en plus, la pénombre et la lueur du
+## fantôme à son départ, avec les ombres des murs.
+@export_enum("Tuiles", "Jeu", "Jeu dans le noir") var apercu := 1:
+	set(v):
+		apercu = v
+		_preview_changed()
+
+const Preview = preload("res://levels/apercu.gd")
+var _preview: Preview     # levels/apercu.gd, sous les calques
+var _guides: Node2D        # le cadre et les écrans, par-dessus l'aperçu
+var _preview_pending := false
 
 
 func _ready() -> void:
@@ -93,8 +113,56 @@ func _watch_layers() -> void:
 
 
 func _room_changed() -> void:
-	queue_redraw()
+	_redraw()
 	update_configuration_warnings()
+	_preview_changed()
+
+
+func _redraw() -> void:
+	queue_redraw()
+	if _guides:
+		_guides.queue_redraw()
+
+
+# L'aperçu du jeu (levels/apercu.gd) : refait une fois par image au plus, après les changements
+func _preview_changed() -> void:
+	if not Engine.is_editor_hint() or not is_inside_tree() or _preview_pending:
+		return
+	_preview_pending = true
+	_update_preview.call_deferred()
+
+
+# L'aperçu et le cadre par-dessus sont des enfants internes, sans propriétaire : jamais enregistrés
+func _update_preview() -> void:
+	_preview_pending = false
+	if not is_inside_tree():
+		return
+	if apercu == 0:
+		for node in [_preview, _guides]:
+			if node:
+				remove_child(node)
+				node.queue_free()
+		_preview = null
+		_guides = null
+		queue_redraw()
+		return
+	if _preview == null:
+		_preview = Preview.new()
+		_preview.name = "Apercu"
+		_preview.level = self
+		add_child(_preview, false, INTERNAL_MODE_FRONT)
+	if _guides == null:
+		_guides = Node2D.new()
+		_guides.name = "Cadre"
+		# Ni la pénombre ni les lumières ne l'atteignent
+		var mat := CanvasItemMaterial.new()
+		mat.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		_guides.material = mat
+		_guides.draw.connect(func(): _draw_guides(_guides))
+		add_child(_guides, false, INTERNAL_MODE_BACK)
+		queue_redraw()
+	_preview.rebuild(apercu == 2)
+	_guides.queue_redraw()
 
 
 # Le rectangle « Limites » (levels/limites.gd), enfant direct du niveau, ou null
@@ -136,13 +204,18 @@ const SCREEN := Vector2(480, 270)  # un écran de jeu, en px
 # découpage automatique en écrans fixes, comptés depuis le bas comme dans main.gd, avec leur
 # numéro (les nœuds Ecran se dessinent eux-mêmes).
 func _draw() -> void:
-	if not Engine.is_editor_hint():
+	if not Engine.is_editor_hint() or _guides:
 		return
+	_draw_guides(self)
+
+
+# Le dessin de _draw, sur le niveau lui-même ou, avec l'aperçu, sur le nœud par-dessus
+func _draw_guides(ci: CanvasItem) -> void:
 	var corner := Vector2(_origin()) * TILE
 	var size := Vector2(_grid_size()) * TILE
-	draw_rect(Rect2(corner, size), Color(1, 0.8, 0.3, 0.9), false, 2.0)
+	ci.draw_rect(Rect2(corner, size), Color(1, 0.8, 0.3, 0.9), false, 2.0)
 	if not _fixed_screens():
-		draw_rect(Rect2(corner, SCREEN), Color(1, 1, 1, 0.25), false, 1.0)
+		ci.draw_rect(Rect2(corner, SCREEN), Color(1, 1, 1, 0.25), false, 1.0)
 		return
 	if not _screens(self).is_empty():
 		return
@@ -153,21 +226,21 @@ func _draw() -> void:
 	# Limites verticales, si la salle est plus large qu'un écran
 	var x := corner.x + screen.x
 	while x < corner.x + size.x - 0.5:
-		draw_line(Vector2(x, corner.y), Vector2(x, bottom), line, 2.0)
+		ci.draw_line(Vector2(x, corner.y), Vector2(x, bottom), line, 2.0)
 		x += screen.x
 	# Limites entre écrans, depuis le bas ; le dernier écran est calé sur le haut de la salle
 	var row := 0
 	while true:
 		var top := bottom - (row + 1) * screen.y
-		draw_string(font, Vector2(corner.x + 6, maxf(top, corner.y) + 18), "Écran %d" % (row + 1),
+		ci.draw_string(font, Vector2(corner.x + 6, maxf(top, corner.y) + 18), "Écran %d" % (row + 1),
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 14, line)
 		if top <= corner.y + 0.5:
 			break
-		draw_line(Vector2(corner.x, top), Vector2(corner.x + size.x, top), line, 2.0)
+		ci.draw_line(Vector2(corner.x, top), Vector2(corner.x + size.x, top), line, 2.0)
 		row += 1
 	# Haut de salle non rond : ce que montre vraiment le dernier écran (il chevauche le précédent)
 	if fmod(size.y, screen.y) > 0.5 and size.y > screen.y:
-		draw_line(Vector2(corner.x, corner.y + screen.y), Vector2(corner.x + size.x, corner.y + screen.y),
+		ci.draw_line(Vector2(corner.x, corner.y + screen.y), Vector2(corner.x + size.x, corner.y + screen.y),
 			Color(line, 0.3), 1.0)
 
 

@@ -1,6 +1,8 @@
 # Décor de fond propre à chaque chapitre : silhouettes en deux plans de parallaxe
 # derrière le niveau, et une petite ambiance de particules. Purement visuel :
 # aucune collision, rien n'occulte la lumière.
+# Aussi montré, immobile, dans l'aperçu de l'éditeur (levels/apercu.gd).
+@tool
 extends Node2D
 
 const Palette = preload("res://scripts/palette.gd")
@@ -66,6 +68,8 @@ func _layer(fn: Callable) -> Node2D:
 
 
 func _process(delta: float) -> void:
+	if Engine.is_editor_hint():
+		return
 	var before := t
 	t += delta
 	var cam := get_viewport().get_camera_2d()
