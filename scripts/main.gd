@@ -94,6 +94,7 @@ var room_size := Vector2.ZERO  # toute la zone chargée (la carte)
 var room_bounds := Rect2()
 var crystals: Array = []
 var crumbles: Array = []
+var movers: Array = []  # plateformes mobiles qui reviennent à leur départ à la mort
 var keys: Array = []  # clés du niveau (key.gd) : elles reviennent à leur place après une mort
 var checkpoints: Array = []
 var chimes: Node2D  # blocs de carillon du niveau, s'il y en a
@@ -371,6 +372,7 @@ func _load_level(index: int) -> void:
 	level_root = Node2D.new()
 	world.add_child(level_root)
 	crumbles.clear()
+	movers.clear()
 	keys.clear()
 	chimes = null
 	chasers.clear()
@@ -845,8 +847,11 @@ func _add_elements(elements: Array, bell_cells: Array) -> Node2D:
 				mv.StartAt = e["start"]
 				mv.Trigger = e.get("trigger", 0)
 				mv.Propel = e.get("propel", 150.0)
+				mv.ResetOnDeath = e.get("reset_on_death", false)
 				mv.Player = player
 				level_root.add_child(mv)
+				if mv.ResetOnDeath:
+					movers.append(mv)
 				if e.get("show_rail", true):
 					rails.append_array(_rail_points(rect, e["course"]))
 			"chime":
@@ -1299,6 +1304,8 @@ func _on_player_died() -> void:
 		cr.reset()
 	for cb in crumbles:
 		cb.Reset()
+	for mv in movers:
+		mv.Reset()
 	for k in keys:
 		k.reset()
 	if chimes:
