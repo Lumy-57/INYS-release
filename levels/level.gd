@@ -13,7 +13,7 @@ const COLS := 8  # colonnes de levels/tiles.png
 # Caractère de chaque tuile de la palette, dans l'ordre de levels/tiles.png (tools/make_tiles.py).
 # Les icônes - L O X | 1 2 a b M W S ~ H Y y _ ( ) 0 ne sont plus des tuiles (elles sont devenues
 # des éléments réglables, levels/elements/) : elles restent dans l'image pour ne rien décaler.
-const CHARS := "#%=^v<>-" + "LOX|12ab" + "iMWSB~HR" + "PCDEe*Yy" + "_()0p"
+const CHARS := "#%=^v<>-" + "LOX|12ab" + "iMWSB~HR" + "PCDEe*Yy" + "_()0pI"
 # Source 1 de la palette (levels/murs.png, tools/make_murs.py) : les murs taillés, une rangée par
 # style, peints avec les terrains pour que l'éditeur choisisse les bords tout seul
 const SHAPED := "rtg"
@@ -25,8 +25,8 @@ static var test_path := ""
 static var test_start := Vector2.INF  # en px, depuis le coin de la salle
 # Dernière rangée de cette source : les pentes (scripts/slopes.gd), raides puis douces
 const SLOPE_CHARS := "jkun" + "cdfh" + "lmos"
-# Source 2 de la palette (levels/mur_invisible.png) : le mur invisible, solide mais jamais dessiné
-# en jeu. Son icône ne se voit que dans l'éditeur.
+# Le mur invisible (dernière tuile de levels/tiles.png) : solide mais jamais dessiné en jeu.
+# Son icône ne se voit que dans l'éditeur.
 const INVISIBLE := "I"
 
 ## Nom affiché du niveau. Il sert aussi de clé à la sauvegarde : le changer remet ses records à zéro.
@@ -235,8 +235,6 @@ func _layers() -> Array[TileMapLayer]:
 
 func _char_at(map: TileMapLayer, cell: Vector2i) -> String:
 	var a := map.get_cell_atlas_coords(cell)
-	if map.get_cell_source_id(cell) == 2:
-		return INVISIBLE
 	if map.get_cell_source_id(cell) == 1:
 		if a.y == SHAPED.length():
 			return SLOPE_CHARS[a.x] if a.x >= 0 and a.x < SLOPE_CHARS.length() else "."
