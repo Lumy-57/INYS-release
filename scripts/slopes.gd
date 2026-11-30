@@ -2,7 +2,6 @@
 # tuiles : la moitié basse puis la moitié haute). En pixels dans une case de 16 px.
 # Même ordre que la rangée des pentes de levels/murs.png (tools/make_murs.py) et SLOPE_CHARS
 # dans levels/level.gd.
-@tool
 extends RefCounted
 
 const SHAPES := {
