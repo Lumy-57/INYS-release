@@ -29,6 +29,9 @@ extends LevelElement
 ## Montre en jeu la ligne de points du chemin qu'elle parcourt. Décoché, la course est cachée :
 ## le joueur ne voit pas d'avance où elle va.
 @export var montrer_trace := true
+## Quand le fantôme meurt, elle revient à son point de départ et repart de zéro, comme au
+## lancement du niveau. Décoché, elle continue sa course là où elle en est.
+@export var reset_mort := false
 
 @export_group("Aller (A → B)")
 ## Vitesse moyenne de l'aller, en px/s (60 = normal ; une case = 16 px)
@@ -51,6 +54,7 @@ func element_data() -> Dictionary:
 	return {
 		"type": "mover", "size": size, "course": course, "pause": pause, "start": depart,
 		"trigger": declenchement, "propel": propulsion, "show_rail": montrer_trace,
+		"reset_on_death": reset_mort,
 		"speed": vitesse, "ease": acceleration,
 		"speed_back": vitesse if meme_retour else vitesse_retour,
 		"ease_back": acceleration if meme_retour else acceleration_retour,
@@ -70,7 +74,7 @@ func _draw() -> void:
 	draw_rect(start, Color(0.75, 0.75, 0.75))
 	draw_rect(Rect2(start.position + Vector2(2, 3), start.size - Vector2(4, 5)), Color(0.3, 0.3, 0.3))
 	var wait: String = ["", " · attend", " · attend"][declenchement]
-	_note(Vector2(2, -3), "A" + wait + ("" if montrer_trace else " · tracé caché"))
+	_note(Vector2(2, -3), "A" + wait + ("" if montrer_trace else " · tracé caché") + (" · reset à la mort" if reset_mort else ""))
 	var back: String = "" if meme_retour else " / %d" % int(vitesse_retour)
 	_note(b + Vector2(2, -3), "B · %d%s px/s%s%s" % [int(vitesse), back, wait if declenchement == 2 else "", " · lance" if _lance(true) else ""])
 	if _lance(false):

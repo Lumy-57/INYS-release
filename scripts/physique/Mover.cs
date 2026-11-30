@@ -26,6 +26,7 @@ public partial class Mover : AnimatableBody2D
 	// Vitesse d'arrivée (px/s) à partir de laquelle elle lance le fantôme en s'arrêtant à un bout ;
 	// 0 = jamais
 	public float Propel = 150f;
+	public bool ResetOnDeath;              // revient à son départ quand le fantôme meurt
 	public Player Player;
 	public Vector2 Motion = Vector2.Zero;  // vitesse de la dernière image, px/s
 
@@ -43,6 +44,16 @@ public partial class Mover : AnimatableBody2D
 			Shape = new RectangleShape2D { Size = Size },
 			Position = Size * 0.5f,
 		});
+		Reset();
+	}
+
+	// Remet la plateforme à son départ, comme au lancement du niveau (à la mort du fantôme si
+	// ResetOnDeath)
+	public void Reset()
+	{
+		t = 0f;
+		wait = 0f;
+		Motion = Vector2.Zero;
 		if (StartAt >= 1f)
 		{
 			leg = -1;
