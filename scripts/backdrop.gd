@@ -76,6 +76,7 @@ func _process(delta: float) -> void:
 		if not drip_players.is_empty():
 			_drip_sounds(before, cam.get_screen_center_position())
 	_rumble_update()
+	_gust_update()
 	far.queue_redraw()
 	near.queue_redraw()
 
@@ -212,16 +213,40 @@ func _profondeurs() -> void:
 	_rumble_setup()
 
 
-# Clocher : grande horloge, charpente croisée, cordes qui se balancent
+# Clocher : le temple du vent. Au fond, des nuages qui dérivent et des îles suspendues dans le
+# vide, portant des pavillons ouverts à tous les vents ; des glyphes de l'air (le triangle pointe
+# en haut, barré) gravés dans le ciel. Devant, de hautes arches ajourées d'où pendent de longues
+# bannières, et des traînées de vent qui filent. De temps en temps une rafale passe : les
+# bannières claquent, les traînées s'emballent, on l'entend souffler.
 func _clocher() -> void:
 	var s := _span()
-	shapes_far.append({"kind": "clock", "c": Vector2(room.x * 0.5, room.y * 0.35), "r": 70.0})
-	var x := s.position.x
+	# Nuages qui dérivent lentement vers la droite
+	for i in int(s.size.x / 150.0) + 3:
+		shapes_far.append({"kind": "cloud", "x0": rng.randf_range(0, s.size.x), "y": rng.randf_range(s.position.y + 10.0, room.y * 0.85),
+			"w": rng.randf_range(60, 150), "h": rng.randf_range(7, 15), "v": rng.randf_range(3, 9)})
+	# Îles flottantes, avec ou sans pavillon
+	var x := s.position.x + rng.randf_range(20, 120)
 	while x < s.end.x:
-		shapes_far.append({"kind": "truss", "x": x, "w": 96.0})
-		x += 96.0
-	for i in int(s.size.x / 60.0):
-		shapes_near.append({"kind": "rope", "x": s.position.x + rng.randf_range(0, s.size.x), "len": rng.randf_range(80, 220), "ph": rng.randf() * TAU})
+		shapes_far.append({"kind": "isle", "x": x, "y": rng.randf_range(room.y * 0.3, room.y * 0.8), "w": rng.randf_range(70, 130),
+			"ph": rng.randf() * TAU, "pavilion": rng.randf() < 0.7})
+		x += rng.randf_range(200, 360)
+	# Glyphes de l'air dans le ciel du fond
+	x = s.position.x + rng.randf_range(60, 160)
+	while x < s.end.x:
+		shapes_far.append({"kind": "air_glyph", "c": Vector2(x, rng.randf_range(room.y * 0.1, room.y * 0.4) + 20.0),
+			"r": rng.randf_range(16, 26), "ph": rng.randf() * TAU})
+		x += rng.randf_range(280, 440)
+	# Hautes arches au premier plan, chacune avec ses bannières
+	x = s.position.x + rng.randf_range(0, 100)
+	while x < s.end.x:
+		shapes_near.append({"kind": "arch", "x": x, "w": rng.randf_range(56, 90), "pw": rng.randf_range(9, 14),
+			"top": rng.randf_range(room.y * 0.12, room.y * 0.4), "len": rng.randf_range(50, 110), "ph": rng.randf() * TAU})
+		x += rng.randf_range(260, 420)
+	# Traînées de vent
+	for i in int(s.get_area() / 16000.0) + 6:
+		shapes_near.append({"kind": "streak", "x0": rng.randf_range(0, s.size.x), "y": rng.randf_range(s.position.y, s.end.y),
+			"len": rng.randf_range(18, 60), "v": rng.randf_range(50, 110), "ph": rng.randf() * TAU})
+	_gust_setup()
 
 
 # Carillon : rangées de cloches suspendues qui oscillent doucement
@@ -492,6 +517,82 @@ func _shape(n: Node2D, sh: Dictionary, col: Color) -> void:
 			n.draw_polyline(pts, Color(0.035, 0.035, 0.035), 2.0)
 		"sand":
 			_sand(n, sh)
+		"cloud":
+			var w: float = sh["w"]
+			var h: float = sh["h"]
+			var cx: float = s.position.x + fposmod(float(sh["x0"]) + t * float(sh["v"]) * (1.0 + gust_k), s.size.x + w * 2.0) - w
+			var cy: float = sh["y"]
+			for j in 3:
+				var e := PackedVector2Array()
+				var ox := (j - 1) * w * 0.3
+				var rx := w * (0.5 if j == 1 else 0.33)
+				var ry := h * (1.0 if j == 1 else 0.7)
+				for a in 16:
+					e.append(Vector2(cx + ox, cy) + Vector2(cos(TAU * a / 16.0) * rx, sin(TAU * a / 16.0) * ry))
+				n.draw_colored_polygon(e, col)
+		"isle":
+			var x: float = sh["x"]
+			var w: float = sh["w"]
+			var y: float = float(sh["y"]) + sin(t * 0.3 + sh["ph"]) * 3.0
+			# Le rocher, pointe en bas, arraché au sol
+			n.draw_colored_polygon(PackedVector2Array([Vector2(x, y), Vector2(x + w, y), Vector2(x + w * 0.8, y + w * 0.18),
+				Vector2(x + w * 0.62, y + w * 0.45), Vector2(x + w * 0.45, y + w * 0.32), Vector2(x + w * 0.3, y + w * 0.5),
+				Vector2(x + w * 0.15, y + w * 0.16)]), col)
+			if sh["pavilion"]:
+				# Pavillon ouvert : quatre colonnes fines et un toit aux coins relevés
+				var pw := w * 0.6
+				var px := x + (w - pw) * 0.5
+				var ph := w * 0.32
+				for k in 4:
+					n.draw_rect(Rect2(px + k * (pw - 3.0) / 3.0, y - ph, 3, ph), col)
+				n.draw_colored_polygon(PackedVector2Array([Vector2(px - 8, y - ph - 2), Vector2(px + pw * 0.5, y - ph - 14),
+					Vector2(px + pw + 8, y - ph - 2), Vector2(px + pw + 4, y - ph + 2), Vector2(px - 4, y - ph + 2)]), col)
+				# Une lueur très faible au cœur du pavillon
+				var glow := 0.05 + 0.02 * sin(t * 0.5 + sh["ph"])
+				n.draw_rect(Rect2(px + pw * 0.4, y - ph * 0.6, pw * 0.2, ph * 0.6), Color(glow, glow, glow))
+		"air_glyph":
+			# Glyphe de l'air : un cercle, le triangle pointe en haut, une barre au tiers haut
+			var c: Vector2 = sh["c"]
+			var r: float = sh["r"]
+			var a := 0.07 + 0.04 * sin(t * 0.35 + sh["ph"]) + 0.08 * gust_k
+			var gc := Color(1, 1, 1, a)
+			n.draw_arc(c, r * 1.35, 0, TAU, 40, gc, 1.0)
+			var p1 := c + Vector2(-r, r * 0.6)
+			var p2 := c + Vector2(r, r * 0.6)
+			var p3 := c + Vector2(0, -r * 1.05)
+			n.draw_polyline(PackedVector2Array([p1, p2, p3, p1]), gc, 1.0)
+			n.draw_line(c + Vector2(-r * 0.6, -r * 0.1), c + Vector2(r * 0.6, -r * 0.1), gc, 1.0)
+		"arch":
+			var x: float = sh["x"]
+			var w: float = sh["w"]
+			var pw: float = sh["pw"]
+			var top: float = sh["top"]
+			var rad := w * 0.5
+			# Deux colonnes, l'arc en plein cintre, un petit toit au-dessus
+			n.draw_rect(Rect2(x - pw, top, pw, s.end.y - top), col)
+			n.draw_rect(Rect2(x + w, top, pw, s.end.y - top), col)
+			n.draw_arc(Vector2(x + rad, top), rad + pw * 0.5, PI, TAU, 24, col, pw)
+			n.draw_rect(Rect2(x - pw - 6, top - rad - pw - 6, w + pw * 2.0 + 12, 6), col)
+			n.draw_rect(Rect2(x - pw - 2, room.y - 12, pw + 4, s.end.y - room.y + 12), col)
+			n.draw_rect(Rect2(x + w - 2, room.y - 12, pw + 4, s.end.y - room.y + 12), col)
+			# Bannières accrochées sous l'arc, qui ondulent et claquent dans la rafale
+			for b in 2:
+				var bx := x + rad + (b * 2 - 1) * rad * 0.45
+				var by := top - rad * 0.75
+				var length: float = sh["len"] * (1.0 - b * 0.25)
+				var wind := 0.35 + 0.65 * gust_k
+				var pts := PackedVector2Array()
+				for i in 12:
+					var k := i / 11.0
+					var flap := sin(k * 5.0 - t * (2.0 + 5.0 * gust_k) + sh["ph"] + b) * (3.0 + 4.0 * gust_k) * k
+					pts.append(Vector2(bx + k * length * 0.6 * wind + flap, by + k * length * (1.0 - 0.45 * wind)))
+				n.draw_polyline(pts, col, 4.0)
+		"streak":
+			var length: float = sh["len"]
+			var x: float = s.position.x + fposmod(float(sh["x0"]) + t * float(sh["v"]) * (1.0 + 2.5 * gust_k), s.size.x + length) - length
+			var y: float = float(sh["y"]) + sin(t * 1.3 + sh["ph"]) * 3.0
+			var a := 0.05 + 0.12 * gust_k
+			n.draw_line(Vector2(x, y), Vector2(x + length * (1.0 + gust_k), y), Color(1, 1, 1, a), 1.0)
 		"stalactite":
 			n.draw_colored_polygon(PackedVector2Array([Vector2(sh["x"], s.position.y), Vector2(sh["x"] + sh["w"], s.position.y), Vector2(sh["x"] + sh["w"] * 0.5, sh["len"])]), col)
 		"stalagmite":
@@ -504,35 +605,6 @@ func _shape(n: Node2D, sh: Dictionary, col: Color) -> void:
 				var k := i / 7.0
 				pts.append(Vector2(sh["x"] + sin(k * 5.0 + sh["ph"]) * 4.0 + sin(t * 0.6 + sh["ph"]) * 2.0 * k, -20.0 + k * sh["len"]))
 			n.draw_polyline(pts, col, 2.0)
-		"clock":
-			var c: Vector2 = sh["c"]
-			var r: float = sh["r"]
-			n.draw_circle(c, r + 6, col)
-			n.draw_circle(c, r, Color(0.05, 0.05, 0.05))
-			for i in 12:
-				var a := TAU * i / 12.0
-				n.draw_line(c + Vector2.from_angle(a) * (r - 10), c + Vector2.from_angle(a) * (r - 3), col, 3.0)
-			# Les aiguilles tournent, lentement
-			n.draw_line(c, c + Vector2.from_angle(t * 0.05 - PI / 2) * r * 0.55, col, 4.0)
-			n.draw_line(c, c + Vector2.from_angle(t * 0.6 - PI / 2) * r * 0.8, col, 2.0)
-		"truss":
-			var x: float = sh["x"]
-			var w: float = sh["w"]
-			var y0 := 24.0
-			var y1 := s.end.y
-			n.draw_line(Vector2(x, y0), Vector2(x, y1), col, 6.0)
-			n.draw_line(Vector2(x - 3, y0), Vector2(x + w + 3, y0), col, 6.0)
-			n.draw_line(Vector2(x, y0), Vector2(x + w, y0 + w), col, 3.0)
-			n.draw_line(Vector2(x + w, y0), Vector2(x, y0 + w), col, 3.0)
-		"rope":
-			var sway := sin(t * 0.6 + sh["ph"]) * 6.0
-			var pts := PackedVector2Array()
-			for i in 10:
-				var k := i / 9.0
-				pts.append(Vector2(sh["x"] + sway * k * k, s.position.y + k * (sh["len"] - s.position.y)))
-			n.draw_polyline(pts, col, 2.0)
-			var end := pts[pts.size() - 1]
-			n.draw_circle(end + Vector2(0, 3), 3.0, col)
 		"bell":
 			var top := Vector2(sh["x"], sh["y"])
 			n.draw_line(Vector2(top.x, s.position.y), top, col, 2.0)
@@ -699,6 +771,67 @@ func _sand(n: Node2D, sh: Dictionary) -> void:
 		y += 9.0
 	# Petit tas qui fume au pied du filet
 	n.draw_circle(Vector2(x, length), 1.5 + flow * 1.5, Color(0.85, 0.85, 0.85, a * 0.4))
+
+
+# Rafale du temple du vent : un souffle de temps en temps, les bannières claquent
+var gust_player: AudioStreamPlayer
+var gust_next := 0.0
+var gust_k := 0.0  # 0 au calme, 1 au plus fort de la rafale
+var gust_at := -100.0
+const GUST_LEN := 3.0
+
+
+func _gust_setup() -> void:
+	gust_player = AudioStreamPlayer.new()
+	gust_player.bus = "SFX"
+	gust_player.stream = _gust_stream()
+	gust_player.volume_db = -12.0
+	add_child(gust_player)
+	gust_next = rng.randf_range(5.0, 10.0)
+
+
+func _gust_update() -> void:
+	if gust_player == null:
+		return
+	if t >= gust_next:
+		gust_at = t
+		gust_next = t + rng.randf_range(12.0, 22.0)
+		gust_player.pitch_scale = rng.randf_range(0.85, 1.15)
+		gust_player.play()
+	var d := t - gust_at
+	gust_k = 0.0 if d > GUST_LEN else pow(sin(clampf(d / GUST_LEN, 0.0, 1.0) * PI), 2.0)
+
+
+static var _gust: AudioStreamWAV
+
+
+# Souffle synthétisé une seule fois : bruit filtré dont la bande monte puis redescend, qui enfle
+# et retombe, avec un sifflement léger au plus fort
+static func _gust_stream() -> AudioStreamWAV:
+	if _gust:
+		return _gust
+	var rate := 22050
+	var count := int(GUST_LEN * rate)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var r := RandomNumberGenerator.new()
+	r.seed = 23
+	var lp := 0.0
+	var lower := 0.0
+	for i in count:
+		var tt := float(i) / rate
+		var k := tt / GUST_LEN
+		var env := pow(sin(k * PI), 2.0)
+		# La coupure suit l'enveloppe : le souffle s'éclaircit en enflant
+		lp = lerpf(lp, r.randf_range(-1.0, 1.0), 0.04 + 0.16 * env)
+		lower = lerpf(lower, lp, 0.03)
+		var v := (lp - lower) * 2.2 * env + 0.04 * sin(TAU * (900.0 + 300.0 * env) * tt) * env * env
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0 * 0.8))
+	_gust = AudioStreamWAV.new()
+	_gust.format = AudioStreamWAV.FORMAT_16_BITS
+	_gust.mix_rate = rate
+	_gust.data = data
+	return _gust
 
 
 # Le temple gronde : un roulement sourd de temps en temps, le sable coule plus fort
@@ -936,7 +1069,18 @@ func _particles() -> void:
 			p.color = Color(Color.WHITE.lerp(Palette.DAWN, colors), 0.55)
 			p.hue_variation_min = -0.5 * colors
 			p.hue_variation_max = 0.5 * colors
-		"Clocher", "Carillon", "Horloge":
+		"Clocher":
+			# Plumes et brins emportés par le vent
+			p.amount = 30
+			p.direction = Vector2(1, -0.15)
+			p.spread = 20
+			p.gravity = Vector2(0, 4)
+			p.initial_velocity_min = 14
+			p.initial_velocity_max = 30
+			p.scale_amount_min = 1.0
+			p.scale_amount_max = 2.0
+			p.color = Color(0.85, 0.85, 0.85, 0.35)
+		"Carillon", "Horloge":
 			# Poussière de charpente qui retombe lentement
 			p.amount = 30
 			p.direction = Vector2.DOWN
