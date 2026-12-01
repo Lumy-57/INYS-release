@@ -20,7 +20,7 @@ const ZeroGravity = preload("res://scripts/zero_gravity.gd")
 const Spring = preload("res://scripts/spring.gd")
 const Mover = preload("res://scripts/physique/Mover.cs")
 const Rail = preload("res://scripts/rail.gd")
-const Bell = preload("res://scripts/bell.gd")
+const Hourglass = preload("res://scripts/hourglass.gd")
 const ToggleBlocks = preload("res://scripts/physique/ToggleBlocks.cs")
 const TimedBlocks = preload("res://scripts/physique/TimedBlocks.cs")
 const ShadowChaser = preload("res://scripts/shadow_chaser.gd")
@@ -97,7 +97,8 @@ var crumbles: Array = []
 var movers: Array = []  # plateformes mobiles qui reviennent à leur départ à la mort
 var keys: Array = []  # clés du niveau (key.gd) : elles reviennent à leur place après une mort
 var checkpoints: Array = []
-var chimes: Node2D  # blocs de carillon du niveau, s'il y en a
+var chimes: Node2D  # blocs de sablier du niveau, s'il y en a
+var hourglasses := []  # les sabliers (tuiles B) du niveau
 var chasers: Array = []  # ombres poursuivantes, s'il y en a
 var dark: Node2D    # marée de ténèbres, s'il y en a une
 var watchers: Node2D  # yeux qui regardent, s'il y en a
@@ -375,6 +376,7 @@ func _load_level(index: int) -> void:
 	movers.clear()
 	keys.clear()
 	chimes = null
+	hourglasses.clear()
 	chasers.clear()
 	dark = null
 	watchers = null
@@ -950,7 +952,7 @@ func _hint_text(t: String) -> String:
 	return t
 
 
-# Cloches (tuiles B) et blocs de carillon (solides au repos, ou une fois sonnés)
+# Sabliers (tuiles B) et blocs de sablier (solides au repos, ou une fois retournés)
 func _add_chimes(runs_a: Array, runs_b: Array, bell_cells: Array) -> void:
 	if runs_a.is_empty() and runs_b.is_empty() and bell_cells.is_empty():
 		return
@@ -959,21 +961,20 @@ func _add_chimes(runs_a: Array, runs_b: Array, bell_cells: Array) -> void:
 	chimes.RunsB = runs_b
 	chimes.Player = player
 	level_root.add_child(chimes)
-	var bells := []
 	for c in bell_cells:
-		var bell := Bell.new()
-		bell.position = Vector2(c) * TILE + Vector2(8, 8)
-		bell.player = player
-		level_root.add_child(bell)
-		bells.append(bell)
-	for bell in bells:
-		bell.rung.connect(func(_b):
+		var glass := Hourglass.new()
+		glass.position = Vector2(c) * TILE + Vector2(8, 8)
+		glass.player = player
+		level_root.add_child(glass)
+		hourglasses.append(glass)
+	for glass in hourglasses:
+		glass.rung.connect(func(_g):
 			chimes.Ring()
-			for other in bells:
-				other.shake()
+			for other in hourglasses:
+				other.flip()
 			sfx.play("candle", 0.0)
 			add_shake(1.0))
-	# Chaque bougie mémorise l'état des cloches
+	# Chaque bougie mémorise l'état des sabliers
 	for cp in checkpoints:
 		cp.reached.connect(func(_cp, b): if b == player: chimes.Save())
 
@@ -1310,6 +1311,8 @@ func _on_player_died() -> void:
 		k.reset()
 	if chimes:
 		chimes.Reset()
+		for g in hourglasses:
+			g.reset()
 	for ch in chasers:
 		ch.reset()
 	if reflection:
