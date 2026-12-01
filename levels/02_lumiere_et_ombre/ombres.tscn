@@ -24,17 +24,17 @@ position = Vector2(864, 192)
 size = Vector2i(5, 1)
 
 [node name="BlocLumiereOmbre2" parent="Éléments" unique_id=900642413 instance=ExtResource("el_bloc_lumiere_ombre")]
-position = Vector2(448, 224)
+position = Vector2(464, 224)
 size = Vector2i(4, 1)
 mode = 1
 
 [node name="BlocLumiereOmbre3" parent="Éléments" unique_id=911704997 instance=ExtResource("el_bloc_lumiere_ombre")]
-position = Vector2(352, 256)
+position = Vector2(384, 256)
 size = Vector2i(4, 1)
 mode = 1
 
 [node name="BlocLumiereOmbre4" parent="Éléments" unique_id=955097507 instance=ExtResource("el_bloc_lumiere_ombre")]
-position = Vector2(256, 288)
+position = Vector2(240, 304)
 size = Vector2i(4, 1)
 mode = 1
 
@@ -43,7 +43,7 @@ position = Vector2(1520, 32)
 size = Vector2i(1, 24)
 
 [node name="BlocLumiereOmbre5" parent="Éléments" unique_id=333710141 instance=ExtResource("el_bloc_lumiere_ombre")]
-position = Vector2(160, 320)
+position = Vector2(160, 336)
 size = Vector2i(4, 1)
 mode = 1
 
