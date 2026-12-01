@@ -90,22 +90,22 @@ static func _profondeurs() -> Dictionary:
 	}
 
 
-# Temple du vent : ré lydien, 100 bpm, aérien. Une flûte de roseau joue la mélodie, qui monte
-# par le sol dièse ; les tambours sont des coups feutrés et des souffles qui enflent.
+# Temple du vent : mi mineur, 80 bpm, ample et suspendu. Une harpe éolienne joue la mélodie et
+# son écho une octave plus bas, comme portée par le vent ; l'arpège coule sans s'arrêter, les
+# tambours se font rares et la basse respire sur de longues notes.
 static func _clocher() -> Dictionary:
 	return {
-		"beat": 0.6,
-		"drone": [26, 33, 38],
-		"chords": [[38, [62, 66, 69, 73]], [40, [64, 68, 71, 76]], [35, [62, 66, 69, 71]], [33, [64, 69, 73, 76]]],
-		"melody": [[0, 74], [1.5, 76], [2, 78], [4, 81], [6, 80], [7, 78], [8, 76], [10, 73], [11, 74],
-			[12, 76], [14, 69], [16, 74], [17, 76], [17.5, 78], [18, 80], [20, 81], [22, 85], [23, 83],
-			[24, 81], [26, 80], [27, 78], [28, 76], [30, 73, 0.8]],
-		"voice": "flûte", "melody_gain": 0.9,
-		"arp_div": 2, "arp": [0, 2, 3, 1],
-		"bass_div": 1, "bass": "X..x",
-		"kick": "X.......", "snare": "....x...", "hats": "..x...x.",
-		"drum_kind": "souffle",
-		"tension": [74, 75, 81],
+		"beat": 0.75,
+		"drone": [28, 35, 40],
+		"chords": [[40, [64, 67, 71, 74, 78]], [36, [60, 64, 67, 71, 74]], [43, [62, 67, 71, 74, 79]], [38, [62, 66, 69, 72, 76]]],
+		"melody": [[0, 71], [1, 74], [2, 76], [3, 79], [4, 78], [6, 74], [8, 72], [9, 76], [10, 79], [12, 83],
+			[13, 81], [14, 79], [16, 83], [17, 86], [18, 83], [20, 79], [21, 81], [22, 74], [24, 76], [25, 78],
+			[26, 81], [28, 79], [29, 78], [30, 76, 0.8]],
+		"voice": "harpe", "melody_gain": 0.95, "canon": 1.5,
+		"arp_div": 4, "arp": [0, 1, 2, 4, 3, 2, 1, 2],
+		"bass_div": 1, "bass": "X...",
+		"kick": "X.......", "snare": "........", "hats": "......x.",
+		"tension": [64, 65, 71],
 	}
 
 
