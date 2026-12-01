@@ -10,7 +10,7 @@
 #  # mur   ^ v < > pics   P départ   C bougie (checkpoint)
 #  D cristal de dash   E sortie   . vide
 #  * étincelle (objet à collectionner, facultatif)
-#  B cloche : inverse les blocs de carillon (éléments BlocCarillon)
+#  B sablier : se retourne et inverse les blocs de sablier (éléments BlocCarillon)
 #  R reflet : contrôlé en même temps que le fantôme, gauche et droite inversées   = vitre
 #  i pierre cachée : invisible, n'apparaît et ne porte que près de la petite orbe
 #  e sortie secrète : une seule par chapitre, elle ouvre la face B du chapitre
@@ -19,7 +19,7 @@
 #  p pont : une planche qu'on traverse par en dessous (collision à sens unique)
 #  j k u n pentes raides, c d f h pentes douces au sol, l m o s au plafond (scripts/slopes.gd)
 # Vent, zéro gravité, blocs de lumière et d'ombre, pierres fissurées, ressorts, plateformes
-# mobiles, blocs de carillon, blocs rythmés, yeux, marée et ombres poursuivantes sont des éléments.
+# mobiles, blocs de sablier, blocs rythmés, yeux, marée et ombres poursuivantes sont des éléments.
 extends RefCounted
 
 const LIST = preload("res://levels/list.tres")
