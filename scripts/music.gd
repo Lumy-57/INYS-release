@@ -366,17 +366,14 @@ func _voice(buf: PackedFloat32Array, th: Dictionary, start: float, f: float, g: 
 					+ 0.2 * sin(TAU * f * 5.8 * t) * exp(-t * 14.0) + 0.3 * sin(TAU * f * 0.5 * t) * exp(-t * 4.0)
 				var click := sin(TAU * 2400.0 * t) * exp(-t * 180.0) * 0.3
 				return (v + click) * minf(t * 600.0, 1.0) * 0.13 * g)
-		"flûte":
-			# Flûte de roseau : un son presque pur qui s'installe doucement, un léger vibrato qui
-			# vient après l'attaque, et le souffle qui passe dans le tuyau
-			var hold: float = th["beat"] * 1.2
-			_note(buf, start, hold + 0.5, func(t: float) -> float:
-				var env := minf(t * 12.0, 1.0) * (1.0 if t < hold else exp(-(t - hold) * 6.0))
-				var vib := 0.006 * sin(TAU * 5.2 * t) * minf(t * 2.0, 1.0)
-				var ph := TAU * f * t * (1.0 + vib)
-				var tone := sin(ph) + 0.18 * sin(2.0 * ph) + 0.06 * sin(3.0 * ph)
-				var breath := sin(TAU * f * 7.31 * t + 13.0 * sin(TAU * 311.0 * t)) * 0.06
-				return (tone + breath) * env * 0.1 * g)
+		"harpe":
+			# Harpe éolienne : une corde pincée dont les harmoniques s'éteignent vite, et un léger
+			# frémissement d'amplitude, comme si le vent la faisait encore vibrer
+			_note(buf, start, 2.6, func(t: float) -> float:
+				var v := sin(TAU * f * t) + 0.5 * sin(TAU * f * 2.0 * t) * exp(-t * 3.0) \
+					+ 0.28 * sin(TAU * f * 3.0 * t) * exp(-t * 5.0) + 0.14 * sin(TAU * f * 4.01 * t) * exp(-t * 8.0)
+				var shimmer := 1.0 + 0.18 * sin(TAU * 3.3 * t) * minf(t * 1.5, 1.0)
+				return v * shimmer * exp(-t * 1.9) * minf(t * 700.0, 1.0) * 0.12 * g)
 		"carillon":
 			# Partiels d'une vraie cloche : bourdon, fondamentale, tierce mineure, quinte, nominale
 			_note(buf, start, 2.8, func(t: float) -> float:
@@ -473,8 +470,6 @@ func _drums(buf: PackedFloat32Array, th: Dictionary, loop: float, rng: RandomNum
 	var kick: String = th["kick"]
 	var snare: String = th["snare"]
 	var skin: bool = th["drum_kind"] == "peau"
-	var breath: bool = th["drum_kind"] == "souffle"
-	var whoosh := _whoosh(int(0.6 * RATE), rng) if breath else PackedFloat32Array()
 	for k in int(round(loop / step)):
 		var kc := kick[k % kick.length()]
 		var sc := snare[k % snare.length()]
@@ -485,12 +480,6 @@ func _drums(buf: PackedFloat32Array, th: Dictionary, loop: float, rng: RandomNum
 				var ph := TAU * (52.0 * t + 70.0 / 14.0 * (1.0 - exp(-14.0 * t)))
 				var body := sin(ph) + 0.3 * sin(ph * 1.6) * exp(-t * 8.0)
 				return (body * exp(-t * 4.5) + sin(TAU * 320.0 * t) * exp(-t * 60.0) * 0.4) * 0.48 * a)
-		elif kc != "." and breath:
-			# Coup sourd et feutré, comme une porte que le vent pousse
-			var a := 1.0 if kc == "X" else 0.7
-			_note(buf, k * step, 0.6, func(t: float) -> float:
-				var ph := TAU * (48.0 * t + 40.0 / 10.0 * (1.0 - exp(-10.0 * t)))
-				return sin(ph) * exp(-t * 6.0) * minf(t * 80.0, 1.0) * 0.42 * a)
 		elif kc != ".":
 			var a := 1.0 if kc == "X" else 0.75
 			_note(buf, k * step, 0.35, func(t: float) -> float:
@@ -501,10 +490,6 @@ func _drums(buf: PackedFloat32Array, th: Dictionary, loop: float, rng: RandomNum
 			# Bloc de bois frappé à la place de la caisse claire
 			_note(buf, k * step, 0.15, func(t: float) -> float:
 				return (sin(TAU * 740.0 * t) + 0.5 * sin(TAU * 1730.0 * t)) * exp(-t * 35.0) * 0.18)
-		elif sc != "." and breath:
-			# Un souffle qui enfle et retombe à la place de la caisse claire
-			_note(buf, k * step, 0.6, func(t: float) -> float:
-				return whoosh[mini(int(t * RATE), whoosh.size() - 1)] * 0.32)
 		elif sc != ".":
 			var noise := _noise(int(0.2 * RATE), rng)
 			_note(buf, k * step, 0.2, func(t: float) -> float:
@@ -576,21 +561,6 @@ static func _chord(th: Dictionary, at_beat: float) -> Array:
 	var per: float = th["bar"] * th["chord_bars"]
 	var chords: Array = th["chords"]
 	return chords[int(at_beat / per + 0.001) % chords.size()]
-
-
-# Souffle : bruit filtré dont la bande s'éclaircit en enflant, puis retombe
-func _whoosh(count: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
-	var a := PackedFloat32Array()
-	a.resize(count)
-	var lp := 0.0
-	var lower := 0.0
-	for i in count:
-		var k := float(i) / count
-		var env := pow(sin(k * PI), 2.0)
-		lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.05 + 0.2 * env)
-		lower = lerpf(lower, lp, 0.04)
-		a[i] = (lp - lower) * 2.5 * env
-	return a
 
 
 func _noise(count: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
