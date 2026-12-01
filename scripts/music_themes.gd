@@ -90,18 +90,22 @@ static func _profondeurs() -> Dictionary:
 	}
 
 
-# Sol mixolydien, orgue de clocher, basse qui rebondit comme les ressorts.
+# Temple du vent : ré lydien, 100 bpm, aérien. Une flûte de roseau joue la mélodie, qui monte
+# par le sol dièse ; les tambours sont des coups feutrés et des souffles qui enflent.
 static func _clocher() -> Dictionary:
 	return {
-		"drone": [31, 38, 43],
-		"chords": [[43, [67, 71, 74, 79]], [41, [65, 69, 72, 77]], [48, [64, 67, 72, 76]], [43, [67, 71, 74, 79]]],
-		"melody": [[0, 74], [2, 79], [3, 77], [4, 74], [6, 72], [8, 77], [10, 76], [12, 72], [14, 74],
-			[16, 74], [18, 79], [19, 81], [20, 83], [22, 81], [24, 77], [26, 76], [28, 74]],
-		"voice": "orgue", "melody_gain": 0.8,
-		"arp": [0, 3, 1, 3, 2, 3, 1, 3],
-		"bass": "Xo.oXo.o",
-		"kick": "X..xx...", "snare": "..x...x.", "hats": "xxxxxxxx",
-		"tension": [67, 68, 74],
+		"beat": 0.6,
+		"drone": [26, 33, 38],
+		"chords": [[38, [62, 66, 69, 73]], [40, [64, 68, 71, 76]], [35, [62, 66, 69, 71]], [33, [64, 69, 73, 76]]],
+		"melody": [[0, 74], [1.5, 76], [2, 78], [4, 81], [6, 80], [7, 78], [8, 76], [10, 73], [11, 74],
+			[12, 76], [14, 69], [16, 74], [17, 76], [17.5, 78], [18, 80], [20, 81], [22, 85], [23, 83],
+			[24, 81], [26, 80], [27, 78], [28, 76], [30, 73, 0.8]],
+		"voice": "flûte", "melody_gain": 0.9,
+		"arp_div": 2, "arp": [0, 2, 3, 1],
+		"bass_div": 1, "bass": "X..x",
+		"kick": "X.......", "snare": "....x...", "hats": "..x...x.",
+		"drum_kind": "souffle",
+		"tension": [74, 75, 81],
 	}
 
 

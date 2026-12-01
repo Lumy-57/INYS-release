@@ -225,17 +225,48 @@ static func _profondeurs(ci: CanvasItem, t: float) -> void:
 	ghost(ci, Vector2(100, 84) + Vector2(0, sin(t * 0.8) * 1.0), 0.6, t)
 
 
-# Clocher : une grosse cloche qui se balance, le fantôme tout petit en dessous
+# Clocher : le temple du vent, un pavillon ouvert sur une île suspendue dans le vide, son glyphe
+# de l'air qui luit au-dessus ; des traînées de vent filent, les bannières flottent, et le
+# fantôme tout petit monte dans une colonne d'air
 static func _clocher(ci: CanvasItem, t: float) -> void:
-	ci.draw_line(Vector2(20, 0), Vector2(100, 30), DIM, 2.0)
-	ci.draw_line(Vector2(180, 0), Vector2(100, 30), DIM, 2.0)
-	ci.draw_rect(Rect2(10, 10, 180, 4), DIM)
-	var a := sin(t * 1.4) * 0.35
-	bell(ci, Vector2(100, 14), 26.0, a, INK)
-	var tip := Vector2(100, 14) + Vector2.from_angle(PI * 0.5 + a) * 34.0
-	ci.draw_line(tip, tip + Vector2(0, 30), DIM, 0.8)
-	ground(ci, 90)
-	ghost(ci, Vector2(100, 84), 0.7, t, 1.0, Color.WHITE, true)
+	# Petites îles lointaines
+	for isle in [Vector2(28, 58), Vector2(170, 40)]:
+		var y: float = isle.y + sin(t * 0.5 + isle.x) * 1.0
+		ci.draw_colored_polygon(PackedVector2Array([Vector2(isle.x - 14, y), Vector2(isle.x + 14, y), Vector2(isle.x + 4, y + 9),
+			Vector2(isle.x - 3, y + 12)]), DIM)
+	# L'île du temple
+	var iy := 44.0 + sin(t * 0.6) * 1.0
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(62, iy), Vector2(138, iy), Vector2(128, iy + 12), Vector2(112, iy + 30),
+		Vector2(98, iy + 20), Vector2(86, iy + 34), Vector2(72, iy + 10)]), DEEP)
+	# Le pavillon : quatre colonnes et un toit aux coins relevés
+	for k in 4:
+		ci.draw_rect(Rect2(78 + k * 14.0, iy - 20, 2.5, 20), DIM)
+	ci.draw_colored_polygon(PackedVector2Array([Vector2(70, iy - 21), Vector2(100, iy - 31), Vector2(130, iy - 21),
+		Vector2(126, iy - 18), Vector2(74, iy - 18)]), DIM)
+	var glow := 0.25 + 0.1 * sin(t * 0.8)
+	ci.draw_rect(Rect2(97, iy - 14, 6, 14), Color(glow, glow, glow))
+	# Le glyphe de l'air
+	var c := Vector2(100, 10)
+	var gc := Color(1, 1, 1, 0.35 + 0.15 * sin(t * 0.8))
+	ci.draw_polyline(PackedVector2Array([c + Vector2(-5, 3), c + Vector2(5, 3), c + Vector2(0, -5), c + Vector2(-5, 3)]), gc, 0.8)
+	ci.draw_line(c + Vector2(-3, -0.5), c + Vector2(3, -0.5), gc, 0.8)
+	# Bannières qui flottent sous le toit
+	for b in 2:
+		var pts := PackedVector2Array()
+		for i in 8:
+			var k := i / 7.0
+			pts.append(Vector2(72.0 + b * 56.0 + k * 14.0, iy - 19 + k * 10.0 + sin(k * 5.0 - t * 3.0 + b) * 1.5 * k))
+		ci.draw_polyline(pts, INK, 1.2)
+	# Traînées de vent
+	for i in 5:
+		var y := 18.0 + i * 15.0
+		var x := fposmod(t * (40.0 + i * 9.0) + i * 47.0, SIZE.x + 40.0) - 30.0
+		ci.draw_line(Vector2(x, y), Vector2(x + 22, y), Color(1, 1, 1, 0.22), 0.6)
+	# La colonne d'air sous l'île, et le fantôme qui y monte
+	for i in 6:
+		var y := fposmod(100.0 - t * 30.0 - i * 9.0, 54.0) + 46.0
+		ci.draw_line(Vector2(44 + (i % 3) * 5.0, y), Vector2(44 + (i % 3) * 5.0, y - 5.0), Color(1, 1, 1, 0.25), 0.6)
+	ghost(ci, Vector2(49, 76 + sin(t * 0.9) * 3.0), 0.6, t)
 
 
 # Carillon : une rangée de cloches ; celle qui sonne s'allume et fait des ondes
