@@ -358,6 +358,14 @@ func _voice(buf: PackedFloat32Array, th: Dictionary, start: float, f: float, g: 
 			_note(buf, start, 1.0, func(t: float) -> float:
 				var ph := TAU * f * (t + 0.3 * (t - (1.0 - exp(-30.0 * t)) / 30.0))
 				return sin(ph) * exp(-t * 6.0) * minf(t * 500.0, 1.0) * 0.14 * g)
+		"pierre":
+			# Lithophone : une lame de pierre frappée, partiels inharmoniques qui s'éteignent vite,
+			# un petit choc sec à l'attaque
+			_note(buf, start, 1.6, func(t: float) -> float:
+				var v := sin(TAU * f * t) * exp(-t * 3.2) + 0.45 * sin(TAU * f * 2.92 * t) * exp(-t * 7.0) \
+					+ 0.2 * sin(TAU * f * 5.8 * t) * exp(-t * 14.0) + 0.3 * sin(TAU * f * 0.5 * t) * exp(-t * 4.0)
+				var click := sin(TAU * 2400.0 * t) * exp(-t * 180.0) * 0.3
+				return (v + click) * minf(t * 600.0, 1.0) * 0.13 * g)
 		"carillon":
 			# Partiels d'une vraie cloche : bourdon, fondamentale, tierce mineure, quinte, nominale
 			_note(buf, start, 2.8, func(t: float) -> float:
@@ -453,16 +461,28 @@ func _drums(buf: PackedFloat32Array, th: Dictionary, loop: float, rng: RandomNum
 	var step: float = th["beat"] / th["drum_div"]
 	var kick: String = th["kick"]
 	var snare: String = th["snare"]
+	var skin: bool = th["drum_kind"] == "peau"
 	for k in int(round(loop / step)):
 		var kc := kick[k % kick.length()]
 		var sc := snare[k % snare.length()]
-		if kc != ".":
+		if kc != "." and skin:
+			# Grand tambour de peau : plus grave, plus long, avec le claquement de la mailloche
+			var a := 1.0 if kc == "X" else 0.7
+			_note(buf, k * step, 0.9, func(t: float) -> float:
+				var ph := TAU * (52.0 * t + 70.0 / 14.0 * (1.0 - exp(-14.0 * t)))
+				var body := sin(ph) + 0.3 * sin(ph * 1.6) * exp(-t * 8.0)
+				return (body * exp(-t * 4.5) + sin(TAU * 320.0 * t) * exp(-t * 60.0) * 0.4) * 0.48 * a)
+		elif kc != ".":
 			var a := 1.0 if kc == "X" else 0.75
 			_note(buf, k * step, 0.35, func(t: float) -> float:
 				# La fréquence plonge de 140 à 45 Hz
 				var ph := TAU * (45.0 * t + 95.0 / 22.0 * (1.0 - exp(-22.0 * t)))
 				return sin(ph) * exp(-t * 9.0) * 0.5 * a)
-		if sc != ".":
+		if sc != "." and skin:
+			# Bloc de bois frappé à la place de la caisse claire
+			_note(buf, k * step, 0.15, func(t: float) -> float:
+				return (sin(TAU * 740.0 * t) + 0.5 * sin(TAU * 1730.0 * t)) * exp(-t * 35.0) * 0.18)
+		elif sc != ".":
 			var noise := _noise(int(0.2 * RATE), rng)
 			_note(buf, k * step, 0.2, func(t: float) -> float:
 				var j := mini(int(t * RATE), noise.size() - 1)
