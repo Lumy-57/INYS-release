@@ -40,6 +40,7 @@ static func get_theme(chapter: String) -> Dictionary:
 		"drum_div": 2, "kick": "X...X...", "snare": "..x...x.",
 		"hat_div": 2, "hats": "xXxXxXxX",
 		"pulse": "heart", "sync": "", "rise": 0.06, "thresholds": {},
+		"drum_kind": "",
 	}
 	base.merge(th, true)
 	return base
@@ -70,19 +71,22 @@ static func _lumiere() -> Dictionary:
 	}
 
 
-# Mi phrygien, 80 bpm, demi-temps. Des gouttes qui tombent dans le noir.
+# Temple de la terre : do mineur, 86 bpm, lourd et posé. Un lithophone (lames de pierre
+# frappées) joue la mélodie, de grands tambours de peau répondent, la basse marche lentement.
 static func _profondeurs() -> Dictionary:
 	return {
-		"beat": 0.75,
-		"drone": [28, 35, 40],
-		"chords": [[40, [64, 67, 71, 76]], [41, [65, 69, 72, 77]], [43, [67, 71, 74, 79]], [41, [65, 69, 72, 77]]],
-		"melody": [[0, 76], [2.5, 77], [4, 83], [8, 76], [11, 74], [12, 72], [16, 76], [18.5, 77],
-			[20, 79], [24, 83], [26, 84], [28, 83], [30, 76]],
-		"voice": "goutte",
-		"arp_div": 2, "arp": [0, 2, 1, 2],
-		"bass_div": 1, "bass": "X.x.",
-		"kick": "X.......", "snare": "....x...", "hats": "..x...x.",
-		"tension": [64, 65, 71],
+		"beat": 0.7,
+		"drone": [24, 31, 36],
+		"chords": [[36, [60, 63, 67, 72]], [32, [60, 63, 68, 72]], [34, [62, 65, 70, 74]], [31, [62, 67, 71, 74]]],
+		"melody": [[0, 72], [1, 70], [1.5, 67], [3, 63], [4, 65], [6, 67], [8, 68], [9, 67], [9.5, 63],
+			[11, 60], [12, 63], [14, 65], [16, 72], [17, 74], [17.5, 75], [19, 74], [20, 72], [22, 70],
+			[24, 71], [25, 67], [25.5, 65], [27, 62], [28, 67], [30, 71, 0.8]],
+		"voice": "pierre",
+		"arp_div": 2, "arp": [0, 2, 1, 3],
+		"bass_div": 2, "bass": "X..xX.x.",
+		"kick": "X..xX...", "snare": "......x.", "hats": "..x...x.",
+		"drum_kind": "peau",
+		"tension": [60, 61, 67],
 	}
 
 

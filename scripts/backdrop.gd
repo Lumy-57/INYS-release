@@ -75,6 +75,7 @@ func _process(delta: float) -> void:
 		near.position = off * NEAR
 		if not drip_players.is_empty():
 			_drip_sounds(before, cam.get_screen_center_position())
+	_rumble_update()
 	far.queue_redraw()
 	near.queue_redraw()
 
@@ -168,25 +169,47 @@ func _lumiere() -> void:
 		shapes_near.append({"kind": "column", "x": s.position.x + rng.randf_range(0, s.size.x), "w": rng.randf_range(10, 18)})
 
 
-# Profondeurs : stalactites, stalagmites, une paroi lointaine
+# Profondeurs : le temple de la terre. Au fond, des temples à degrés taillés dans la roche,
+# portes sombres et glyphes de la terre (le triangle pointe en bas, barré) qui respirent à
+# peine ; devant, de grands piliers sculptés pris dans les racines, et des filets de sable qui
+# coulent des fissures de la voûte. De temps en temps le temple gronde : le sable coule plus
+# fort et la poussière tombe.
 func _profondeurs() -> void:
 	var s := _span()
-	var x := s.position.x
+	# Temples à degrés, posés sur le sol du fond
+	var x := s.position.x + rng.randf_range(20, 90)
 	while x < s.end.x:
-		var w := rng.randf_range(10, 26)
-		shapes_far.append({"kind": "stalactite", "x": x, "w": w, "len": rng.randf_range(30, 110)})
-		shapes_far.append({"kind": "stalagmite", "x": x + rng.randf_range(0, 20), "w": w * 1.2, "len": rng.randf_range(20, 70)})
-		x += w + rng.randf_range(4, 30)
-	# Blocs de roche épars sur toute la paroi, pour les salles hautes
-	for i in int(s.get_area() / 9000.0):
+		var w := rng.randf_range(150, 260)
+		var steps := rng.randi_range(4, 6)
+		var step_h := rng.randf_range(16, 24)
+		var base := room.y + 10.0
+		shapes_far.append({"kind": "ziggurat", "x": x, "w": w, "steps": steps, "step_h": step_h, "base": base,
+			"door": rng.randf_range(14, 22), "ph": rng.randf() * TAU})
+		x += w + rng.randf_range(80, 220)
+	# Blocs taillés épars sur la paroi, pour les salles hautes
+	for i in int(s.get_area() / 12000.0):
 		var c := Vector2(rng.randf_range(s.position.x, s.end.x), rng.randf_range(s.position.y, s.end.y))
-		var r := rng.randf_range(8, 26)
-		var pts := PackedVector2Array()
-		for j in 7:
-			pts.append(c + Vector2.from_angle(TAU * j / 7.0 + rng.randf_range(-0.3, 0.3)) * r * rng.randf_range(0.6, 1.0))
-		shapes_far.append({"kind": "rock", "pts": pts})
-	for i in int(s.size.x / 70.0):
+		var size := Vector2(rng.randf_range(14, 34), rng.randf_range(8, 18))
+		shapes_far.append({"kind": "block", "r": Rect2(c, size)})
+	# Glyphes de la terre gravés dans la paroi du fond
+	x = s.position.x + rng.randf_range(60, 160)
+	while x < s.end.x:
+		shapes_far.append({"kind": "glyph", "c": Vector2(x, rng.randf_range(room.y * 0.15, room.y * 0.45) + 20.0),
+			"r": rng.randf_range(18, 30), "ph": rng.randf() * TAU})
+		x += rng.randf_range(260, 420)
+	# Piliers sculptés au premier plan, avec des racines qui s'y enroulent
+	x = s.position.x + rng.randf_range(0, 80)
+	while x < s.end.x:
+		shapes_near.append({"kind": "pillar", "x": x, "w": rng.randf_range(18, 28), "bands": rng.randi_range(2, 4),
+			"ph": rng.randf() * TAU, "broken": rng.randf() < 0.3, "cut": rng.randf_range(0.25, 0.6)})
+		x += rng.randf_range(170, 300)
+	for i in int(s.size.x / 110.0):
 		shapes_near.append({"kind": "root", "x": s.position.x + rng.randf_range(0, s.size.x), "len": rng.randf_range(30, 100), "ph": rng.randf() * TAU})
+	# Filets de sable qui coulent des fissures de la voûte
+	for i in int(s.size.x / 140.0) + 1:
+		shapes_near.append({"kind": "sand", "x": s.position.x + rng.randf_range(0, s.size.x),
+			"len": rng.randf_range(room.y * 0.3, room.y + 40.0), "ph": rng.randf() * 10.0})
+	_rumble_setup()
 
 
 # Clocher : grande horloge, charpente croisée, cordes qui se balancent
@@ -403,6 +426,72 @@ func _shape(n: Node2D, sh: Dictionary, col: Color) -> void:
 				PackedColorArray([Color(1, 1, 1, a), Color(1, 1, 1, a), Color(1, 1, 1, 0), Color(1, 1, 1, 0)]))
 		"column":
 			n.draw_rect(Rect2(sh["x"], s.position.y, sh["w"], s.size.y), col)
+		"ziggurat":
+			var x: float = sh["x"]
+			var w: float = sh["w"]
+			var hs: float = sh["step_h"]
+			var base: float = sh["base"]
+			var n_steps: int = sh["steps"]
+			for i in n_steps:
+				var inset := w * 0.5 * i / float(n_steps)
+				n.draw_rect(Rect2(x + inset, base - hs * (i + 1), w - inset * 2.0, hs + 1.0), col)
+				n.draw_line(Vector2(x + inset, base - hs * (i + 1)), Vector2(x + w - inset, base - hs * (i + 1)), Color(0.095, 0.095, 0.095), 1.0)
+			# Le sanctuaire au sommet et sa porte, d'où sort une lueur très faible
+			var top := base - hs * n_steps
+			var dw: float = sh["door"]
+			n.draw_rect(Rect2(x + w * 0.5 - dw, top - dw * 1.6, dw * 2.0, dw * 1.6 + 1.0), col)
+			var glow := 0.05 + 0.02 * sin(t * 0.5 + sh["ph"])
+			n.draw_rect(Rect2(x + w * 0.5 - dw * 0.35, top - dw * 1.1, dw * 0.7, dw * 1.1), Color(glow, glow, glow))
+			# L'escalier qui monte au milieu
+			n.draw_rect(Rect2(x + w * 0.5 - 6.0, top, 12.0, hs * n_steps), Color(0.06, 0.06, 0.06))
+		"block":
+			var r: Rect2 = sh["r"]
+			n.draw_rect(r, col)
+			n.draw_line(r.position, r.position + Vector2(r.size.x, 0), Color(0.095, 0.095, 0.095), 1.0)
+		"glyph":
+			# Glyphe de la terre : un cercle, le triangle pointe en bas, une barre au tiers bas
+			var c: Vector2 = sh["c"]
+			var r: float = sh["r"]
+			var a := 0.07 + 0.04 * sin(t * 0.35 + sh["ph"]) + 0.08 * rumble_k
+			var gc := Color(1, 1, 1, a)
+			n.draw_arc(c, r * 1.35, 0, TAU, 40, gc, 1.0)
+			var p1 := c + Vector2(-r, -r * 0.6)
+			var p2 := c + Vector2(r, -r * 0.6)
+			var p3 := c + Vector2(0, r * 1.05)
+			n.draw_polyline(PackedVector2Array([p1, p2, p3, p1]), gc, 1.0)
+			n.draw_line(c + Vector2(-r * 0.6, r * 0.1), c + Vector2(r * 0.6, r * 0.1), gc, 1.0)
+		"pillar":
+			var x: float = sh["x"]
+			var w: float = sh["w"]
+			var top := s.position.y
+			if sh["broken"]:
+				# Pilier brisé : il s'arrête net, en biais, à mi-hauteur
+				top = room.y * float(sh["cut"])
+				n.draw_colored_polygon(PackedVector2Array([Vector2(x - 2, top + 6), Vector2(x + w * 0.4, top - 4),
+					Vector2(x + w * 0.7, top + 2), Vector2(x + w + 2, top - 2), Vector2(x + w + 2, top + 10), Vector2(x - 2, top + 10)]), col)
+			else:
+				# Chapiteau
+				n.draw_rect(Rect2(x - 5, 26, w + 10, 7), col)
+				n.draw_rect(Rect2(x - 3, 33, w + 6, 4), col)
+			n.draw_rect(Rect2(x, top, w, s.end.y - top), col)
+			# Socle
+			n.draw_rect(Rect2(x - 4, room.y - 14, w + 8, s.end.y - room.y + 14), col)
+			# Bandes gravées
+			var span: float = room.y - 14.0 - maxf(top, 37.0)
+			for i in int(sh["bands"]):
+				var y: float = maxf(top, 37.0) + span * (i + 1) / (float(sh["bands"]) + 1.0)
+				n.draw_line(Vector2(x + 2, y), Vector2(x + w - 2, y), Color(0.085, 0.085, 0.085), 2.0)
+				n.draw_line(Vector2(x + 2, y + 3), Vector2(x + w - 2, y + 3), Color(0.085, 0.085, 0.085), 1.0)
+			# Une racine qui s'enroule autour
+			var pts := PackedVector2Array()
+			var y0 := maxf(top, 37.0)
+			for i in 24:
+				var k := i / 23.0
+				var y := y0 + k * (room.y - 14.0 - y0)
+				pts.append(Vector2(x + w * 0.5 + sin(k * 9.0 + sh["ph"]) * (w * 0.5 + 2.0), y))
+			n.draw_polyline(pts, Color(0.035, 0.035, 0.035), 2.0)
+		"sand":
+			_sand(n, sh)
 		"stalactite":
 			n.draw_colored_polygon(PackedVector2Array([Vector2(sh["x"], s.position.y), Vector2(sh["x"] + sh["w"], s.position.y), Vector2(sh["x"] + sh["w"] * 0.5, sh["len"])]), col)
 		"stalagmite":
@@ -594,6 +683,86 @@ func _shape(n: Node2D, sh: Dictionary, col: Color) -> void:
 const DRIP_G := 320.0
 
 
+# Filet de sable : un trait pointillé qui coule par saccades, plus fort quand le temple gronde
+func _sand(n: Node2D, sh: Dictionary) -> void:
+	var x: float = sh["x"]
+	var flow := 0.5 + 0.5 * sin(t * 0.4 + sh["ph"])
+	flow = clampf(flow * 1.2 - 0.2, 0.0, 1.0) * 0.6 + rumble_k
+	if flow <= 0.02:
+		return
+	var a := minf(flow, 1.0) * 0.28
+	var length: float = sh["len"]
+	var y := fposmod(t * 70.0 + sh["ph"] * 37.0, 9.0) - 20.0
+	while y < length:
+		var k := y / length
+		n.draw_rect(Rect2(x + sin(y * 0.15 + sh["ph"]) * 0.6, y, 1, 3), Color(0.85, 0.85, 0.85, a * (1.0 - k * 0.6)))
+		y += 9.0
+	# Petit tas qui fume au pied du filet
+	n.draw_circle(Vector2(x, length), 1.5 + flow * 1.5, Color(0.85, 0.85, 0.85, a * 0.4))
+
+
+# Le temple gronde : un roulement sourd de temps en temps, le sable coule plus fort
+var rumble_player: AudioStreamPlayer
+var rumble_next := 0.0
+var rumble_k := 0.0  # 0 au calme, 1 au plus fort du grondement
+var rumble_at := -100.0
+
+
+func _rumble_setup() -> void:
+	rumble_player = AudioStreamPlayer.new()
+	rumble_player.bus = "SFX"
+	rumble_player.stream = _rumble_stream()
+	rumble_player.volume_db = -10.0
+	add_child(rumble_player)
+	rumble_next = rng.randf_range(6.0, 12.0)
+
+
+func _rumble_update() -> void:
+	if rumble_player == null:
+		return
+	if t >= rumble_next:
+		rumble_at = t
+		rumble_next = t + rng.randf_range(16.0, 28.0)
+		rumble_player.pitch_scale = rng.randf_range(0.85, 1.1)
+		rumble_player.play()
+	var d := t - rumble_at
+	rumble_k = 0.0 if d > 2.6 else sin(clampf(d / 2.6, 0.0, 1.0) * PI)
+
+
+static var _rumble: AudioStreamWAV
+
+
+# Roulement synthétisé une seule fois : bruit très grave qui enfle et retombe, avec quelques
+# chocs de pierre
+static func _rumble_stream() -> AudioStreamWAV:
+	if _rumble:
+		return _rumble
+	var rate := 22050
+	var count := int(2.4 * rate)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var r := RandomNumberGenerator.new()
+	r.seed = 11
+	var low := 0.0
+	var lower := 0.0
+	for i in count:
+		var tt := float(i) / rate
+		low = lerpf(low, r.randf_range(-1.0, 1.0), 0.02)
+		lower = lerpf(lower, low, 0.05)
+		var env := sin(clampf(tt / 2.4, 0.0, 1.0) * PI)
+		var v := lower * 6.0 * env + 0.25 * sin(TAU * 38.0 * tt) * env
+		for hit in [0.55, 1.1, 1.5]:
+			var dt: float = tt - hit
+			if dt >= 0.0 and dt < 0.2:
+				v += sin(TAU * 90.0 * dt) * exp(-dt * 30.0) * 0.25
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0 * 0.8))
+	_rumble = AudioStreamWAV.new()
+	_rumble.format = AudioStreamWAV.FORMAT_16_BITS
+	_rumble.mix_rate = rate
+	_rumble.data = data
+	return _rumble
+
+
 func _drip(n: Node2D, sh: Dictionary, col: Color) -> void:
 	var x: float = sh["x"]
 	var tip: float = sh["tip"]
@@ -720,18 +889,16 @@ func _particles() -> void:
 			p.initial_velocity_max = 6
 			p.color = Color(1, 1, 1, 0.5)
 		"Profondeurs":
-			# Gouttes qui tombent du plafond
-			p.amount = 14
-			p.position = Vector2(room.x * 0.5, 0)
-			p.emission_rect_extents = Vector2(room.x * 0.5, 1)
-			p.lifetime = 2.5
-			p.preprocess = 2.5
-			p.gravity = Vector2(0, 160)
-			p.direction = Vector2.DOWN
-			p.spread = 0
+			# Poussière de pierre qui descend lentement de la voûte
+			p.amount = 34
+			p.direction = Vector2(0.15, 1)
+			p.spread = 35
+			p.gravity = Vector2(0, 3)
+			p.initial_velocity_min = 2
+			p.initial_velocity_max = 6
 			p.scale_amount_min = 1.0
 			p.scale_amount_max = 1.5
-			p.color = Color(0.85, 0.85, 0.85, 0.6)
+			p.color = Color(0.78, 0.78, 0.78, 0.35)
 		"Poursuite":
 			# Cendres pâles qui montent, comme aspirées vers le haut
 			p.amount = 26

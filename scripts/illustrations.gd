@@ -194,23 +194,35 @@ static func _lumiere(ci: CanvasItem, t: float) -> void:
 	ghost(ci, Vector2(94, 79), 0.9, t)
 
 
-# Profondeurs : grotte, gouttes, le fantôme qui descend et entend son écho
+# Profondeurs : le temple de la terre, ses degrés, son glyphe qui luit au-dessus de la porte,
+# le sable qui coule ; le fantôme tout petit au pied des marches
 static func _profondeurs(ci: CanvasItem, t: float) -> void:
-	for i in 12:
-		var x := i * 18.0 + 4.0
-		var l := 10.0 + fmod(i * 23.0, 26.0)
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(x - 6, 0), Vector2(x + 6, 0), Vector2(x, l)]), DIM)
-		var g := 6.0 + fmod(i * 17.0, 14.0)
-		ci.draw_colored_polygon(PackedVector2Array([Vector2(x + 3, 100), Vector2(x + 15, 100), Vector2(x + 9, 100 - g)]), DEEP)
+	for i in 5:
+		var inset := i * 14.0
+		ci.draw_rect(Rect2(40 + inset, 88 - (i + 1) * 11.0, 120 - inset * 2.0, 12), DIM)
+		ci.draw_line(Vector2(40 + inset, 88 - (i + 1) * 11.0), Vector2(160 - inset, 88 - (i + 1) * 11.0), INK, 0.6)
+	ci.draw_rect(Rect2(88, 18, 24, 15), DIM)
+	var glow := 0.25 + 0.1 * sin(t * 0.8)
+	ci.draw_rect(Rect2(96, 22, 8, 11), Color(glow, glow, glow))
+	# Le glyphe de la terre
+	var c := Vector2(100, 9)
+	var gc := Color(1, 1, 1, 0.35 + 0.15 * sin(t * 0.8))
+	ci.draw_polyline(PackedVector2Array([c + Vector2(-5, -3), c + Vector2(5, -3), c + Vector2(0, 5), c + Vector2(-5, -3)]), gc, 0.8)
+	ci.draw_line(c + Vector2(-3, 0.5), c + Vector2(3, 0.5), gc, 0.8)
+	# L'escalier central, des piliers sur les côtés
+	ci.draw_rect(Rect2(96, 33, 8, 55), DEEP)
+	for x in [14.0, 176.0]:
+		ci.draw_rect(Rect2(x, 0, 10, 88), DEEP)
+		ci.draw_rect(Rect2(x - 3, 4, 16, 4), DEEP)
+	# Sable qui coule de la voûte
 	for i in 3:
-		var x := 30.0 + i * 64.0
-		var y := fmod(t * 40.0 + i * 31.0, 70.0) + 20.0
-		ci.draw_rect(Rect2(x, y, 1, 2), Color(1, 1, 1, 0.4))
-	var c := Vector2(100, 54)
-	for i in 3:
-		var r := fmod(t * 14.0 + i * 12.0, 36.0) + 10.0
-		ci.draw_arc(c, r, 0, TAU, 32, Color(1, 1, 1, 0.25 * (1.0 - r / 46.0)), 0.6)
-	ghost(ci, c + Vector2(0, sin(t * 0.8) * 2.0), 1.0, t)
+		var x := 32.0 + i * 68.0
+		var y := fmod(t * 30.0, 6.0)
+		while y < 88.0:
+			ci.draw_rect(Rect2(x, y, 0.6, 2), Color(1, 1, 1, 0.3))
+			y += 6.0
+	ground(ci, 88)
+	ghost(ci, Vector2(100, 84) + Vector2(0, sin(t * 0.8) * 1.0), 0.6, t)
 
 
 # Clocher : une grosse cloche qui se balance, le fantôme tout petit en dessous
