@@ -77,6 +77,7 @@ func _process(delta: float) -> void:
 			_drip_sounds(before, cam.get_screen_center_position())
 	_rumble_update()
 	_gust_update()
+	_glass_update(delta)
 	far.queue_redraw()
 	near.queue_redraw()
 
@@ -249,19 +250,65 @@ func _clocher() -> void:
 	_gust_setup()
 
 
-# Carillon : rangées de cloches suspendues qui oscillent doucement
+# Carillon : le temple du temps. Au fond, un grand cadran de pierre aux anneaux concentriques
+# qui avancent d'un cran à chaque bascule des blocs rythmés, des glyphes du temps (deux
+# triangles pointe contre pointe dans un cercle) qui s'allument sur la bascule, et de grands
+# sabliers pendus à leurs chaînes, dont le sable coule. Devant, une colonnade et ses linteaux,
+# et des contrepoids qui montent et descendent en deux familles, chacune sur son temps, comme
+# les deux sortes de blocs. Les grands sabliers se retournent avec ceux du fantôme, et d'eux-
+# mêmes toutes les huit mesures (avec la phrase de la musique) : un choc de pierre, le sable
+# qui repart.
 func _carillon() -> void:
 	var s := _span()
-	var x := s.position.x + 20.0
+	# Cadrans, assez espacés pour qu'on n'en voie qu'un à la fois
+	var x := s.position.x + rng.randf_range(120, 220)
+	var dir := 1.0
 	while x < s.end.x:
-		shapes_far.append({"kind": "bell", "x": x, "y": 40.0 + rng.randf_range(0, 50), "r": rng.randf_range(10, 22), "ph": rng.randf() * TAU})
-		x += rng.randf_range(40, 70)
-	x = s.position.x
+		shapes_far.append({"kind": "dial", "c": Vector2(x, rng.randf_range(room.y * 0.3, room.y * 0.5)),
+			"r": rng.randf_range(90, 130), "dir": dir, "ph": rng.randf() * TAU})
+		dir = -dir
+		x += rng.randf_range(520, 720)
+	# Glyphes du temps
+	x = s.position.x + rng.randf_range(40, 140)
 	while x < s.end.x:
-		shapes_near.append({"kind": "beam", "y": 24.0, "x": x})
-		x += 400.0
-	for i in int(s.size.x / 160.0):
-		shapes_near.append({"kind": "bell", "x": s.position.x + rng.randf_range(0, s.size.x), "y": 30.0 + rng.randf_range(20, 90), "r": rng.randf_range(16, 26), "ph": rng.randf() * TAU})
+		shapes_far.append({"kind": "time_glyph", "c": Vector2(x, rng.randf_range(room.y * 0.08, room.y * 0.35) + 20.0),
+			"r": rng.randf_range(12, 20), "phase": rng.randi_range(0, 1)})
+		x += rng.randf_range(240, 380)
+	# Grands sabliers pendus
+	x = s.position.x + rng.randf_range(60, 200)
+	while x < s.end.x:
+		shapes_far.append({"kind": "great_glass", "x": x, "y": rng.randf_range(room.y * 0.25, room.y * 0.6),
+			"h": rng.randf_range(44, 70), "ph": rng.randf() * TAU})
+		x += rng.randf_range(260, 420)
+	# En bas, des socles à degrés qui portent chacun un grand sablier posé
+	x = s.position.x + rng.randf_range(200, 380)
+	while x < s.end.x:
+		var h := rng.randf_range(40, 60)
+		var base := room.y * rng.randf_range(0.82, 0.95)
+		shapes_far.append({"kind": "plinth", "x": x, "w": rng.randf_range(90, 140), "y": base})
+		shapes_far.append({"kind": "great_glass", "x": x, "y": base - 3 * 8.0 - h * 0.5 - 4.0, "h": h, "ph": rng.randf() * TAU,
+			"stand": true})
+		x += rng.randf_range(420, 640)
+	# Colonnade au premier plan, reliée par des linteaux
+	x = s.position.x + rng.randf_range(0, 60)
+	var top := rng.randf_range(room.y * 0.08, room.y * 0.22)
+	while x < s.end.x:
+		var w := rng.randf_range(16, 22)
+		shapes_near.append({"kind": "column", "x": x, "w": w, "top": top})
+		var gap := rng.randf_range(150, 240)
+		shapes_near.append({"kind": "lintel", "x": x - 6.0, "w": gap + w + 12.0, "y": top})
+		x += gap
+		if rng.randf() < 0.35:
+			top = rng.randf_range(room.y * 0.08, room.y * 0.22)
+	# Contrepoids sur leurs chaînes, entre les colonnes
+	x = s.position.x + rng.randf_range(40, 110)
+	var fam := 0
+	while x < s.end.x:
+		shapes_near.append({"kind": "weight", "x": x, "len": rng.randf_range(room.y * 0.2, room.y * 0.65),
+			"w": rng.randf_range(10, 15), "phase": fam})
+		fam = 1 - fam
+		x += rng.randf_range(70, 140)
+	_glass_setup()
 
 
 # Poursuite : des miroirs brisés où l'ombre s'est échappée, des volutes qui montent du bas
@@ -605,15 +652,54 @@ func _shape(n: Node2D, sh: Dictionary, col: Color) -> void:
 				var k := i / 7.0
 				pts.append(Vector2(sh["x"] + sin(k * 5.0 + sh["ph"]) * 4.0 + sin(t * 0.6 + sh["ph"]) * 2.0 * k, -20.0 + k * sh["len"]))
 			n.draw_polyline(pts, col, 2.0)
-		"bell":
-			var top := Vector2(sh["x"], sh["y"])
-			n.draw_line(Vector2(top.x, s.position.y), top, col, 2.0)
-			var ang := sin(t * 0.9 + sh["ph"]) * 0.12
-			n.draw_set_transform(top, ang)
-			_bell(n, sh["r"], col)
-			n.draw_set_transform(Vector2.ZERO)
-		"beam":
-			n.draw_rect(Rect2(sh["x"], sh["y"] - 6, 400, 8), col)
+		"dial":
+			_dial(n, sh, col)
+		"time_glyph":
+			# Glyphe du temps : un cercle, deux triangles pointe contre pointe. Il s'allume quand
+			# vient son temps (la moitié du cycle des blocs qui lui correspond)
+			var c: Vector2 = sh["c"]
+			var r: float = sh["r"]
+			var lit := _half_index() % 2 == int(sh["phase"])
+			var a := 0.06 + (0.14 * _switch_flash() + 0.04 if lit else 0.0)
+			var gc := Color(1, 1, 1, a)
+			n.draw_arc(c, r * 1.4, 0, TAU, 40, gc, 1.0)
+			n.draw_polyline(PackedVector2Array([c + Vector2(-r * 0.7, -r), c + Vector2(r * 0.7, -r), c + Vector2(-r * 0.7, r),
+				c + Vector2(r * 0.7, r), c + Vector2(-r * 0.7, -r)]), gc, 1.0)
+		"great_glass":
+			_great_glass(n, sh, col)
+		"plinth":
+			# Trois degrés de pierre, et le sol qui part jusqu'en bas
+			var x: float = sh["x"]
+			var w: float = sh["w"]
+			var y: float = sh["y"]
+			for k in 3:
+				var kw := w * (1.0 - k * 0.22)
+				n.draw_rect(Rect2(x - kw * 0.5, y - (k + 1) * 8.0, kw, 8.0), col)
+			n.draw_rect(Rect2(x - w * 0.5 - 10.0, y, w + 20.0, s.end.y - y), col)
+		"column":
+			var x: float = sh["x"]
+			var w: float = sh["w"]
+			var top: float = sh["top"]
+			n.draw_rect(Rect2(x, top, w, s.end.y - top), col)
+			# Chapiteau et base, plus larges ; cannelures plus sombres
+			n.draw_rect(Rect2(x - 4, top, w + 8, 6), col)
+			n.draw_rect(Rect2(x - 2, top + 6, w + 4, 3), col)
+			n.draw_rect(Rect2(x - 4, room.y - 10, w + 8, s.end.y - room.y + 10), col)
+			for k in 3:
+				var fx := x + w * (k + 1) / 4.0
+				n.draw_line(Vector2(fx, top + 12), Vector2(fx, room.y - 14), Color(0.035, 0.035, 0.035), 1.0)
+		"lintel":
+			var y: float = sh["y"]
+			n.draw_rect(Rect2(sh["x"], y - 14, sh["w"], 14), col)
+			# Frise : de petits sabliers gravés, qui s'éclairent un peu sur la bascule
+			var a := 0.035 + 0.05 * _switch_flash()
+			var fx: float = sh["x"] + 14.0
+			while fx < sh["x"] + sh["w"] - 10.0:
+				n.draw_polyline(PackedVector2Array([Vector2(fx - 3, y - 11), Vector2(fx + 3, y - 11), Vector2(fx - 3, y - 3),
+					Vector2(fx + 3, y - 3), Vector2(fx - 3, y - 11)]), Color(1, 1, 1, a), 1.0)
+				fx += 28.0
+		"weight":
+			_weight(n, sh, col)
 		"gear":
 			var c: Vector2 = sh["c"]
 			var r: float = sh["r"]
@@ -834,6 +920,235 @@ static func _gust_stream() -> AudioStreamWAV:
 	return _gust
 
 
+# --- Temple du temps -----------------------------------------------------------
+
+# Métronome des blocs rythmés du niveau (TimedBlocks, posé par main), ou null : le décor suit
+# alors sa propre horloge, au même tempo
+var clock: Node
+const PERIOD := 2.4     # mêmes valeurs que scripts/physique/TimedBlocks.cs
+const PHRASE := 19.2    # huit cycles : une boucle de la musique du chapitre
+const GLASS_FLIP := 1.1  # durée du demi-tour des grands sabliers
+var glass_player: AudioStreamPlayer
+var glass_since := 100.0  # temps depuis le dernier retournement
+var glass_top0 := 0.0     # sable resté en haut juste après ce retournement
+var glass_phrase := -1
+
+
+func _now() -> float:
+	return float(clock.T) if is_instance_valid(clock) else t
+
+
+# Numéro de la demi-période en cours (une bascule des blocs entre deux numéros)
+func _half_index() -> int:
+	return int(floor(_now() / (PERIOD * 0.5)))
+
+
+# 1 à l'instant de la bascule, s'éteint en une demi-seconde
+func _switch_flash() -> float:
+	return exp(-fposmod(_now(), PERIOD * 0.5) * 5.0)
+
+
+# Bascules écoulées, chacune un petit cran franc avec un léger rebond
+func _ticks() -> float:
+	var u := fposmod(_now(), PERIOD * 0.5)
+	var k := clampf(u / 0.18, 0.0, 1.0)
+	var snap := 1.0 - pow(1.0 - k, 3.0) + sin(k * PI) * 0.12
+	return _half_index() + snap
+
+
+# Grand cadran de pierre : anneau des heures (24 crans) qui avance d'un cran à chaque bascule,
+# anneau des glyphes qui tourne dans l'autre sens, une aiguille qui fait un tour par phrase
+func _dial(n: Node2D, sh: Dictionary, col: Color) -> void:
+	var c: Vector2 = sh["c"]
+	var r: float = sh["r"]
+	var dir: float = sh["dir"]
+	var tk := _ticks()
+	var flash := _switch_flash()
+	n.draw_circle(c, r, col)
+	n.draw_circle(c, r * 0.72, Color(0.06, 0.06, 0.06))
+	n.draw_circle(c, r * 0.46, col)
+	var line := Color(1, 1, 1, 0.07)
+	n.draw_arc(c, r - 3.0, 0, TAU, 64, line, 1.0)
+	n.draw_arc(c, r * 0.72, 0, TAU, 56, line, 1.0)
+	n.draw_arc(c, r * 0.46, 0, TAU, 40, line, 1.0)
+	# Anneau des heures
+	var rot: float = sh["ph"] + dir * tk * TAU / 24.0
+	for i in 24:
+		var d := Vector2.from_angle(rot + TAU * i / 24.0)
+		var big := i % 6 == 0
+		n.draw_line(c + d * (r - (14.0 if big else 9.0)), c + d * (r - 4.0), Color(1, 1, 1, 0.1 if big else 0.06), 2.0 if big else 1.0)
+	# Repère fixe en haut : il s'éclaire à chaque bascule, quand un cran passe dessous
+	var mark := c + Vector2(0, -r - 4.0)
+	n.draw_colored_polygon(PackedVector2Array([mark + Vector2(-5, -6), mark + Vector2(5, -6), mark + Vector2(0, 2)]),
+		Color(1, 1, 1, 0.06 + 0.16 * flash))
+	# Anneau des glyphes, à contresens
+	var rot2: float = -sh["ph"] - dir * tk * TAU / 12.0
+	for i in 12:
+		var p := c + Vector2.from_angle(rot2 + TAU * i / 12.0) * r * 0.59
+		var g := r * 0.05
+		n.draw_polyline(PackedVector2Array([p + Vector2(-g, -g * 1.4), p + Vector2(g, -g * 1.4), p + Vector2(-g, g * 1.4),
+			p + Vector2(g, g * 1.4), p + Vector2(-g, -g * 1.4)]), Color(1, 1, 1, 0.07), 1.0)
+	# L'aiguille : un tour par phrase de musique
+	var ha := -PI * 0.5 + dir * TAU * fposmod(_now(), PHRASE) / PHRASE
+	n.draw_line(c, c + Vector2.from_angle(ha) * r * 0.86, Color(0.1, 0.1, 0.1), 3.0)
+	n.draw_line(c, c + Vector2.from_angle(ha) * r * 0.86, Color(1, 1, 1, 0.05), 1.0)
+	n.draw_circle(c, 5.0, Color(0.1, 0.1, 0.1))
+
+
+# Grand sablier pendu à sa chaîne ; le sable met une phrase entière à passer
+func _great_glass(n: Node2D, sh: Dictionary, col: Color) -> void:
+	var s := _span()
+	var h: float = sh["h"]
+	var w := h * 0.62
+	var c := Vector2(sh["x"], float(sh["y"]) + sin(t * 0.4 + sh["ph"]) * 1.5)
+	if sh.get("stand", false):
+		c.y = sh["y"]
+	# Chaîne (sauf pour ceux qui sont posés)
+	var y := s.position.y if not sh.get("stand", false) else c.y
+	while y < c.y - h * 0.5 - 4.0:
+		n.draw_rect(Rect2(c.x - 1.5, y, 3, 5), col)
+		y += 8.0
+	var flip := clampf(glass_since / GLASS_FLIP, 0.0, 1.0)
+	# Pendant le demi-tour, le dessin part tête en bas (comme avant de tourner) et se redresse
+	var ang := 0.0 if flip >= 1.0 else PI * smoothstep(0.0, 1.0, flip) - PI
+	n.draw_set_transform(c, ang)
+	var hh := h * 0.5
+	# Montants et plateaux
+	n.draw_rect(Rect2(-w * 0.5 - 2, -hh - 4, w + 4, 5), col)
+	n.draw_rect(Rect2(-w * 0.5 - 2, hh - 1, w + 4, 5), col)
+	n.draw_rect(Rect2(-w * 0.5, -hh, 3, h), col)
+	n.draw_rect(Rect2(w * 0.5 - 3, -hh, 3, h), col)
+	# Les deux bulbes de verre, à peine plus clairs que le fond
+	var bulb := PackedVector2Array([Vector2(-w * 0.38, -hh + 1), Vector2(w * 0.38, -hh + 1), Vector2(w * 0.3, -hh * 0.45),
+		Vector2(2, -2), Vector2(2, 2), Vector2(w * 0.3, hh * 0.45), Vector2(w * 0.38, hh - 1), Vector2(-w * 0.38, hh - 1),
+		Vector2(-w * 0.3, hh * 0.45), Vector2(-2, 2), Vector2(-2, -2), Vector2(-w * 0.3, -hh * 0.45)])
+	n.draw_colored_polygon(bulb, Color(0.09, 0.09, 0.09))
+	bulb.append(bulb[0])
+	n.draw_polyline(bulb, Color(1, 1, 1, 0.07), 1.0)
+	# Le sable : ce qui reste en haut, ce qui s'est amassé en bas
+	var top := _glass_top()
+	var sand := Color(0.6, 0.6, 0.6, 0.12)
+	if top > 0.01:
+		var sy := -2.0 - (hh - 3.0) * sqrt(top)
+		var sw := lerpf(2.0, w * 0.34, sqrt(top))
+		n.draw_colored_polygon(PackedVector2Array([Vector2(-sw, sy), Vector2(sw, sy), Vector2(1.5, -2), Vector2(-1.5, -2)]), sand)
+	var bottom := 1.0 - top
+	if bottom > 0.01:
+		var py := hh - 1.0 - (hh * 0.7) * bottom
+		n.draw_colored_polygon(PackedVector2Array([Vector2(-w * 0.37, hh - 1), Vector2(w * 0.37, hh - 1), Vector2(w * 0.12, py),
+			Vector2(-w * 0.12, py)]), sand)
+	# Le filet qui coule, et quelques grains qui tombent dedans
+	if top > 0.01 and flip >= 1.0:
+		n.draw_line(Vector2(0, -1), Vector2(0, hh - 2), Color(0.7, 0.7, 0.7, 0.08), 1.0)
+		for g in 3:
+			var gy := fposmod(t * 40.0 + g * 9.0 + float(sh["ph"]) * 10.0, hh)
+			n.draw_rect(Rect2(-0.5, gy, 1, 1), Color(0.8, 0.8, 0.8, 0.14))
+	n.draw_set_transform(Vector2.ZERO)
+
+
+# Contrepoids : deux familles, chacune en bas pendant son temps et remontée pendant l'autre,
+# comme les blocs du premier et du second temps
+func _weight(n: Node2D, sh: Dictionary, col: Color) -> void:
+	var s := _span()
+	var u := fposmod(_now(), PERIOD)
+	var low := 1.0 if (u < PERIOD * 0.5) == (int(sh["phase"]) == 0) else 0.0
+	# Arrivée sèche avec un petit rebond sur la bascule
+	var k := clampf(fposmod(u, PERIOD * 0.5) / 0.22, 0.0, 1.0)
+	var ease := 1.0 - pow(1.0 - k, 3.0) + sin(k * PI) * 0.1
+	var pos := lerpf(1.0 - low, low, ease)
+	var bottom: float = sh["len"] + pos * 16.0
+	var y := s.position.y
+	while y < bottom - 4.0:
+		n.draw_rect(Rect2(sh["x"] - 1.0, y, 2, 4), col)
+		y += 6.0
+	var w: float = sh["w"]
+	n.draw_rect(Rect2(sh["x"] - 2.0, bottom - 4.0, 4, 4), col)
+	n.draw_rect(Rect2(sh["x"] - w * 0.5, bottom, w, w * 2.2), col)
+	n.draw_rect(Rect2(sh["x"] - w * 0.5 - 1.0, bottom + w * 0.4, w + 2.0, 2), col)
+
+
+func _glass_setup() -> void:
+	glass_player = AudioStreamPlayer.new()
+	glass_player.bus = "SFX"
+	glass_player.stream = _glass_stream()
+	glass_player.volume_db = -14.0
+	add_child(glass_player)
+
+
+# Sable resté dans le bulbe du haut (0 à 1)
+func _glass_top() -> float:
+	return clampf(glass_top0 - maxf(0.0, glass_since - GLASS_FLIP) / PHRASE, 0.0, 1.0)
+
+
+# Les grands sabliers se retournent (aussi appelé quand le fantôme retourne les siens)
+func flip_glasses(sound := true) -> void:
+	if glass_player == null:
+		return
+	glass_top0 = 1.0 - _glass_top()
+	glass_since = 0.0
+	if sound:
+		glass_player.pitch_scale = rng.randf_range(0.92, 1.05)
+		glass_player.play()
+
+
+func _glass_update(delta: float) -> void:
+	if glass_player == null:
+		return
+	glass_since += delta
+	# D'eux-mêmes au début de chaque phrase de la musique
+	var phrase := int(floor(_now() / PHRASE))
+	if glass_phrase < 0:
+		glass_phrase = phrase
+		glass_since = GLASS_FLIP
+		glass_top0 = 1.0 - fposmod(_now(), PHRASE) / PHRASE
+	elif phrase != glass_phrase:
+		glass_phrase = phrase
+		flip_glasses()
+
+
+static var _glass: AudioStreamWAV
+
+
+# Retournement synthétisé une seule fois : un choc de pierre grave, le grincement court du pivot,
+# puis le sable qui repart et s'apaise
+static func _glass_stream() -> AudioStreamWAV:
+	if _glass:
+		return _glass
+	var rate := 22050
+	var count := int(2.4 * rate)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	var r := RandomNumberGenerator.new()
+	r.seed = 31
+	var hp := 0.0
+	var last := 0.0
+	for i in count:
+		var tt := float(i) / rate
+		var v := 0.0
+		# Le pivot qui grince en tournant
+		if tt < 0.9:
+			var e := sin(tt / 0.9 * PI) * 0.12
+			v += sin(TAU * (210.0 + 40.0 * sin(tt * 9.0)) * tt + 2.0 * sin(TAU * 37.0 * tt)) * e * 0.5
+		# Le choc quand il retombe en place
+		var d := tt - 1.05
+		if d >= 0.0:
+			var ph := TAU * (55.0 * d + 50.0 / 16.0 * (1.0 - exp(-16.0 * d)))
+			v += sin(ph) * exp(-d * 5.5) * 0.7 + sin(TAU * 410.0 * d) * exp(-d * 45.0) * 0.25
+		# Le sable : bruit aigu en grains, qui démarre au choc et s'éteint doucement
+		if d >= 0.0:
+			var n := r.randf_range(-1.0, 1.0)
+			hp = n - last
+			last = n
+			var grains := 1.0 if r.randf() < 0.35 else 0.3
+			v += hp * grains * minf(d * 6.0, 1.0) * exp(-d * 1.6) * 0.16
+		data.encode_s16(i * 2, int(clampf(v, -1.0, 1.0) * 32767.0 * 0.8))
+	_glass = AudioStreamWAV.new()
+	_glass.format = AudioStreamWAV.FORMAT_16_BITS
+	_glass.mix_rate = rate
+	_glass.data = data
+	return _glass
+
+
 # Le temple gronde : un roulement sourd de temps en temps, le sable coule plus fort
 var rumble_player: AudioStreamPlayer
 var rumble_next := 0.0
@@ -980,20 +1295,6 @@ func _plip_stream() -> AudioStreamWAV:
 	return _plip
 
 
-# Cloche vue de face, attachée à l'origine
-func _bell(n: Node2D, r: float, col: Color) -> void:
-	var pts := PackedVector2Array()
-	for i in 9:
-		var a := PI + PI * i / 8.0
-		pts.append(Vector2(cos(a) * r * 0.6, r * 0.6 + sin(a) * r * 0.6))
-	pts.append(Vector2(r * 0.7, r * 1.3))
-	pts.append(Vector2(r, r * 1.6))
-	pts.append(Vector2(-r, r * 1.6))
-	pts.append(Vector2(-r * 0.7, r * 1.3))
-	n.draw_colored_polygon(pts, col)
-	n.draw_circle(Vector2(0, r * 1.7), r * 0.18, col)
-
-
 # --- Particules d'ambiance ---------------------------------------------------
 
 func _particles() -> void:
@@ -1080,7 +1381,16 @@ func _particles() -> void:
 			p.scale_amount_min = 1.0
 			p.scale_amount_max = 2.0
 			p.color = Color(0.85, 0.85, 0.85, 0.35)
-		"Carillon", "Horloge":
+		"Carillon":
+			# Grains de sable fins qui tombent tout droit, sans hâte
+			p.amount = 34
+			p.direction = Vector2.DOWN
+			p.spread = 4
+			p.gravity = Vector2(0, 1)
+			p.initial_velocity_min = 6
+			p.initial_velocity_max = 11
+			p.color = Color(0.78, 0.76, 0.7, 0.3)
+		"Horloge":
 			# Poussière de charpente qui retombe lentement
 			p.amount = 30
 			p.direction = Vector2.DOWN

@@ -627,6 +627,10 @@ func _load_level(index: int) -> void:
 	var backdrop := Backdrop.new()
 	level_root.add_child(backdrop)
 	backdrop.setup(data.get("chapter", ""), room_size, colors)
+	# Temple du temps : le décor bat au rythme des blocs, ses grands sabliers suivent les petits
+	backdrop.clock = tb
+	for glass in hourglasses:
+		glass.rung.connect(func(_g): backdrop.flip_glasses())
 	# Le décor libre posé dans la scène du niveau (particules, sprites, lumières…)
 	for packed in data.get("decor", []):
 		level_root.add_child(packed.instantiate())
