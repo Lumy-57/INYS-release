@@ -854,6 +854,7 @@ func _add_elements(elements: Array, bell_cells: Array) -> Node2D:
 				mv.Trigger = e.get("trigger", 0)
 				mv.Propel = e.get("propel", 150.0)
 				mv.ResetOnDeath = e.get("reset_on_death", false)
+				mv.OneWay = e.get("one_way", false)
 				mv.Player = player
 				level_root.add_child(mv)
 				if mv.ResetOnDeath:

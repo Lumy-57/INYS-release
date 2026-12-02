@@ -2,6 +2,7 @@
 # (A + « Course »), en ligne droite : à l'horizontale, à la verticale ou en diagonale. Le rail
 # qui montre sa course est dessiné tout seul (sauf si « Montrer Trace » est décoché). L'aller (A → B) et le retour (B → A) ont chacun leur
 # vitesse et leur accélération, et elle peut attendre que le fantôme monte dessus pour partir.
+# « Sans Retour » en fait un aller simple : elle reste au bout de sa course.
 # Le fantôme qui la quitte garde son élan ; si elle arrive assez vite au bout de sa course, elle le
 # lance en s'arrêtant (« Propulsion »).
 @tool
@@ -32,6 +33,9 @@ extends LevelElement
 ## Quand le fantôme meurt, elle revient à son point de départ et repart de zéro, comme au
 ## lancement du niveau. Décoché, elle continue sa course là où elle en est.
 @export var reset_mort := false
+## Aller simple : elle fait le trajet une seule fois (A → B, ou B → A si elle commence en B) puis
+## reste au bout, sans revenir. Décoché, elle fait l'aller-retour.
+@export var sans_retour := false
 
 @export_group("Aller (A → B)")
 ## Vitesse moyenne de l'aller, en px/s (60 = normal ; une case = 16 px)
@@ -54,7 +58,7 @@ func element_data() -> Dictionary:
 	return {
 		"type": "mover", "size": size, "course": course, "pause": pause, "start": depart,
 		"trigger": declenchement, "propel": propulsion, "show_rail": montrer_trace,
-		"reset_on_death": reset_mort,
+		"reset_on_death": reset_mort, "one_way": sans_retour,
 		"speed": vitesse, "ease": acceleration,
 		"speed_back": vitesse if meme_retour else vitesse_retour,
 		"ease_back": acceleration if meme_retour else acceleration_retour,
@@ -74,8 +78,8 @@ func _draw() -> void:
 	draw_rect(start, Color(0.75, 0.75, 0.75))
 	draw_rect(Rect2(start.position + Vector2(2, 3), start.size - Vector2(4, 5)), Color(0.3, 0.3, 0.3))
 	var wait: String = ["", " · attend", " · attend"][declenchement]
-	_note(Vector2(2, -3), "A" + wait + ("" if montrer_trace else " · tracé caché") + (" · reset à la mort" if reset_mort else ""))
-	var back: String = "" if meme_retour else " / %d" % int(vitesse_retour)
+	_note(Vector2(2, -3), "A" + wait + ("" if montrer_trace else " · tracé caché") + (" · reset à la mort" if reset_mort else "") + (" · sans retour" if sans_retour else ""))
+	var back: String = "" if meme_retour or sans_retour else " / %d" % int(vitesse_retour)
 	_note(b + Vector2(2, -3), "B · %d%s px/s%s%s" % [int(vitesse), back, wait if declenchement == 2 else "", " · lance" if _lance(true) else ""])
 	if _lance(false):
 		_note(Vector2(2, -11), "lance")
