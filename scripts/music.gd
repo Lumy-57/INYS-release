@@ -374,6 +374,14 @@ func _voice(buf: PackedFloat32Array, th: Dictionary, start: float, f: float, g: 
 					+ 0.28 * sin(TAU * f * 3.0 * t) * exp(-t * 5.0) + 0.14 * sin(TAU * f * 4.01 * t) * exp(-t * 8.0)
 				var shimmer := 1.0 + 0.18 * sin(TAU * 3.3 * t) * minf(t * 1.5, 1.0)
 				return v * shimmer * exp(-t * 1.9) * minf(t * 700.0, 1.0) * 0.12 * g)
+		"sablier":
+			# Verre d'un sablier effleuré : partiels inharmoniques du verre, deux fondamentales
+			# à peine désaccordées qui battent lentement, et un souffle de grains à l'attaque
+			_note(buf, start, 2.6, func(t: float) -> float:
+				var v := sin(TAU * f * t) + sin(TAU * f * 1.004 * t) * 0.6 \
+					+ 0.35 * sin(TAU * f * 2.71 * t) * exp(-t * 3.5) + 0.12 * sin(TAU * f * 5.12 * t) * exp(-t * 9.0)
+				var grains := _hash_noise(t * 9000.0) * exp(-t * 18.0) * 0.25
+				return (v * exp(-t * 1.5) * minf(t * 70.0, 1.0) + grains) * 0.085 * g)
 		"carillon":
 			# Partiels d'une vraie cloche : bourdon, fondamentale, tierce mineure, quinte, nominale
 			_note(buf, start, 2.8, func(t: float) -> float:
@@ -409,6 +417,23 @@ func _pulse(buf: PackedFloat32Array, th: Dictionary, loop: float) -> void:
 				_note(buf, b * bar_len + u, 0.3, func(t: float) -> float:
 					return sin(TAU * f * t) * exp(-t * 12.0) * minf(t * 400.0, 1.0) * 0.16)
 				u += beat * 0.5
+	if style == "sablier":
+		var half := TIMED_PERIOD * 0.5
+		for sw in int(round(loop / half)):
+			var at := sw * half
+			# Choc de pierre sur la bascule, et le tintement du temps qui commence :
+			# grave quand les blocs du premier temps arrivent, clair pour ceux du second
+			_note(buf, at, 0.3, func(t: float) -> float:
+				var ph := TAU * (58.0 * t + 40.0 / 25.0 * (1.0 - exp(-25.0 * t)))
+				return (sin(ph) * exp(-t * 14.0) + sin(TAU * 520.0 * t) * exp(-t * 80.0) * 0.3) * 0.34)
+			var f := _hz(79) if sw % 2 == 0 else _hz(86)
+			_note(buf, at, 1.0, func(t: float) -> float:
+				return (sin(TAU * f * t) + 0.3 * sin(TAU * f * 2.71 * t) * exp(-t * 6.0)) * exp(-t * 4.0) * minf(t * 400.0, 1.0) * 0.07)
+			# Pendant le clignotement, le sable coule de plus en plus fort, puis se tait à la bascule
+			_note(buf, at + half - TIMED_WARN, TIMED_WARN, func(t: float) -> float:
+				var k := t / TIMED_WARN
+				var grain := 1.0 if _hash_noise(floor(t * 700.0)) > 0.2 else 0.25
+				return _hash_noise(t * 22050.0) * grain * k * k * 0.07)
 	if style == "clock" or style == "clock_soft":
 		var g := 1.0 if style == "clock" else 0.5
 		var half := TIMED_PERIOD * 0.5
@@ -470,6 +495,7 @@ func _drums(buf: PackedFloat32Array, th: Dictionary, loop: float, rng: RandomNum
 	var kick: String = th["kick"]
 	var snare: String = th["snare"]
 	var skin: bool = th["drum_kind"] == "peau"
+	var sand: bool = th["drum_kind"] == "sable"
 	for k in int(round(loop / step)):
 		var kc := kick[k % kick.length()]
 		var sc := snare[k % snare.length()]
@@ -480,6 +506,12 @@ func _drums(buf: PackedFloat32Array, th: Dictionary, loop: float, rng: RandomNum
 				var ph := TAU * (52.0 * t + 70.0 / 14.0 * (1.0 - exp(-14.0 * t)))
 				var body := sin(ph) + 0.3 * sin(ph * 1.6) * exp(-t * 8.0)
 				return (body * exp(-t * 4.5) + sin(TAU * 320.0 * t) * exp(-t * 60.0) * 0.4) * 0.48 * a)
+		elif kc != "." and sand:
+			# Coup de bois feutré, comme un pas dans une salle vide
+			var a := 1.0 if kc == "X" else 0.6
+			_note(buf, k * step, 0.4, func(t: float) -> float:
+				var ph := TAU * (62.0 * t + 50.0 / 18.0 * (1.0 - exp(-18.0 * t)))
+				return sin(ph) * exp(-t * 9.0) * minf(t * 200.0, 1.0) * 0.42 * a)
 		elif kc != ".":
 			var a := 1.0 if kc == "X" else 0.75
 			_note(buf, k * step, 0.35, func(t: float) -> float:
@@ -490,6 +522,12 @@ func _drums(buf: PackedFloat32Array, th: Dictionary, loop: float, rng: RandomNum
 			# Bloc de bois frappé à la place de la caisse claire
 			_note(buf, k * step, 0.15, func(t: float) -> float:
 				return (sin(TAU * 740.0 * t) + 0.5 * sin(TAU * 1730.0 * t)) * exp(-t * 35.0) * 0.18)
+		elif sc != "." and sand:
+			# Sable secoué dans une gourde : un bruit aigu qui enfle un instant puis retombe
+			var noise := _noise(int(0.2 * RATE), rng)
+			_note(buf, k * step, 0.2, func(t: float) -> float:
+				var j := mini(int(t * RATE), noise.size() - 2)
+				return (noise[j + 1] - noise[j]) * minf(t * 40.0, 1.0) * exp(-t * 18.0) * 0.16)
 		elif sc != ".":
 			var noise := _noise(int(0.2 * RATE), rng)
 			_note(buf, k * step, 0.2, func(t: float) -> float:
@@ -561,6 +599,11 @@ static func _chord(th: Dictionary, at_beat: float) -> Array:
 	var per: float = th["bar"] * th["chord_bars"]
 	var chords: Array = th["chords"]
 	return chords[int(at_beat / per + 0.001) % chords.size()]
+
+
+# Bruit déterministe entre -1 et 1, utilisable dans une voix (sans générateur)
+static func _hash_noise(x: float) -> float:
+	return fposmod(sin(x * 12.9898) * 43758.5453, 1.0) * 2.0 - 1.0
 
 
 func _noise(count: int, rng: RandomNumberGenerator) -> PackedFloat32Array:

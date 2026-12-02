@@ -109,30 +109,27 @@ static func _clocher() -> Dictionary:
 	}
 
 
-# Do majeur à trois temps. Les cloches sonnent une vraie méthode de carillonneur :
-# six cloches, et à chaque rangée les voisines échangent leur place (« plain hunt »).
+# Temple du temps : sol mineur harmonique en 6/8, calé sur les blocs rythmés. Une mesure de six
+# croches de 0,4 s = un cycle des blocs (2,4 s) : chaque temps pointé (1,2 s) est la moitié du
+# cycle où l'une des deux sortes de blocs tient. Un sablier de verre chante la mélodie ; sur
+# chaque bascule, un choc de pierre et un tintement (grave pour le premier temps, clair pour le
+# second), et pendant que les blocs clignotent, le sable s'écoule de plus en plus fort.
 static func _carillon() -> Dictionary:
-	var bells := [84, 83, 81, 79, 77, 76]
-	var row := [0, 1, 2, 3, 4, 5]
-	var melody := []
-	for r in 16:
-		for k in 6:
-			melody.append([r * 3 + k * 0.5, bells[row[k]], 1.0 if k == 0 else 0.7])
-		var start := 0 if r % 2 == 0 else 1
-		for k in range(start, 5, 2):
-			var tmp: int = row[k]
-			row[k] = row[k + 1]
-			row[k + 1] = tmp
 	return {
-		"bar": 3, "bars": 16, "chord_bars": 4,
-		"drone": [24, 31, 36],
-		"chords": [[48, [72, 76, 79, 84]], [45, [69, 72, 76, 81]], [41, [65, 69, 72, 77]], [43, [67, 71, 74, 79]]],
-		"melody": melody,
-		"voice": "carillon", "melody_gain": 0.55,
-		"arp_div": 2, "arp": [0, 1, 2, 3, 2, 1],
-		"bass_div": 1, "bass": "Xxo",
-		"kick": "X.....", "snare": "..x.x.", "hats": "xXxXxX",
-		"tension": [72, 73, 79],
+		"beat": 0.4, "bar": 6, "bars": 8, "sync": "timed", "rise": 0.0,
+		"drone": [31, 38, 43],
+		"chords": [[43, [67, 70, 74, 79]], [39, [67, 70, 75, 79]], [36, [67, 72, 75, 79]], [38, [66, 69, 74, 78]]],
+		"melody": [[0, 74], [2, 75], [3, 74], [5, 70], [6, 67], [9, 70], [11, 74],
+			[12, 75], [14, 74], [15, 72], [17, 70], [18, 67], [21, 70], [23, 72],
+			[24, 75], [26, 79], [27, 77], [29, 75], [30, 72], [33, 75], [35, 74],
+			[36, 74], [38, 72], [39, 69], [41, 66], [42, 69], [45, 72], [47, 66, 0.7]],
+		"voice": "sablier", "melody_gain": 0.9,
+		"arp_div": 1, "arp": [0, 2, 3, 1, 2, 3],
+		"bass_div": 1, "bass": "X..x..",
+		"drum_div": 1, "kick": "X..x..", "snare": ".x..x.", "drum_kind": "sable",
+		"hat_div": 2, "hats": "x.x.x.x.x.x.",
+		"pulse": "sablier", "thresholds": {2: 0.0},
+		"tension": [67, 68, 74],
 	}
 
 
