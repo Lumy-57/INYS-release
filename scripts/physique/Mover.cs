@@ -3,6 +3,7 @@
 // vitesse moyenne et leur accélération ; elle peut attendre que le fantôme monte dessus pour
 // partir. Elle tient à jour sa vitesse (Motion), que le fantôme garde en la quittant. Assez rapide
 // (Propel), elle lance le fantôme quand elle s'arrête au bout de sa course : il file avec son élan.
+// En aller simple (OneWay), elle fait un seul trajet et reste au bout.
 using Godot;
 
 namespace Lumignon;
@@ -27,6 +28,7 @@ public partial class Mover : AnimatableBody2D
 	// 0 = jamais
 	public float Propel = 150f;
 	public bool ResetOnDeath;              // revient à son départ quand le fantôme meurt
+	public bool OneWay;                    // aller simple : reste au bout de sa course, sans retour
 	public Player Player;
 	public Vector2 Motion = Vector2.Zero;  // vitesse de la dernière image, px/s
 
@@ -34,6 +36,7 @@ public partial class Mover : AnimatableBody2D
 	float t;       // secondes écoulées dans le trajet en cours
 	float wait;
 	bool hold;     // attend que le fantôme monte dessus
+	bool done;     // aller simple terminé : elle ne bouge plus
 
 	public override void _Ready()
 	{
@@ -53,6 +56,7 @@ public partial class Mover : AnimatableBody2D
 	{
 		t = 0f;
 		wait = 0f;
+		done = false;
 		Motion = Vector2.Zero;
 		if (StartAt >= 1f)
 		{
@@ -95,7 +99,8 @@ public partial class Mover : AnimatableBody2D
 	};
 
 	// Attend-elle le fantôme avant le trajet qui vient ?
-	bool Holds() => Trigger == TriggerKind.OnBoardBothEnds || (Trigger == TriggerKind.OnBoard && leg > 0);
+	// (en aller simple, elle attend avant son unique trajet, quel que soit le sens)
+	bool Holds() => OneWay ? Trigger != TriggerKind.Always : Trigger == TriggerKind.OnBoardBothEnds || (Trigger == TriggerKind.OnBoard && leg > 0);
 
 	bool PlayerOn() => Player != null && Player.FloorBody == this;
 
@@ -110,7 +115,7 @@ public partial class Mover : AnimatableBody2D
 	void Step(float delta)
 	{
 		float dur = Duration();
-		if (dur <= 0f)
+		if (dur <= 0f || done)
 			return;
 		if (wait > 0f)
 		{
@@ -136,6 +141,12 @@ public partial class Mover : AnimatableBody2D
 				var arrive = Course.Normalized() * (leg > 0 ? Speed : SpeedBack) * EndSpeed(ease) * leg;
 				if (arrive.Length() >= Propel)
 					Player.Fling(arrive);
+			}
+			if (OneWay)
+			{
+				// Aller simple : elle reste à ce bout
+				done = true;
+				return;
 			}
 			leg = -leg;
 			t = 0f;
